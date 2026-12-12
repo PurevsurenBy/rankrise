@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "timezone": "UTC",
+  "schedule": ["* 0-5 * * 1"],
+  "prConcurrentLimit": 5,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["* 0-5 * * 1"]
+  },
+  "packageRules": [
+    {
+      "description": "One PR for all GitHub Actions updates",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions",
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "One PR for Python runtime dependencies",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["project.dependencies"],
+      "groupName": "python dependencies",
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "One PR for Python dev tooling",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["dependency-groups"],
+      "groupName": "python dev tooling",
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "One PR for Docker base images and Compose services",
+      "matchManagers": ["dockerfile", "docker-compose"],
+      "groupName": "docker images",
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "Python itself moves only when every dependency supports it (ADR 0004)",
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
