@@ -40,7 +40,7 @@
       "semanticCommitType": "build"
     },
     {
-      "description": "Python itself moves only when every dependency supports it (ADR 0004)",
+      "description": "Python itself moves only when every dependency supports it (plan.md, Decisions)",
       "matchPackageNames": ["python"],
       "matchUpdateTypes": ["minor", "major"],
       "dependencyDashboardApproval": true
