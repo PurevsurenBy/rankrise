@@ -8,9 +8,7 @@ from E to S. Skipping it earns you a Penalty Quest.
 It is a single Python service: a Telegram bot using long polling and a background
 worker, both backed by PostgreSQL. There is no public HTTP endpoint.
 
-- Plan and roadmap: [`docs/plan.md`](docs/plan.md)
-- Game rules and numbers: [`docs/game-design.md`](docs/game-design.md)
-- Architecture decisions: [`docs/adr/`](docs/adr/)
+- Architecture and operations: [`docs/plan.md`](docs/plan.md)
 - Data retention: [`docs/data-retention.md`](docs/data-retention.md)
 
 ## License
