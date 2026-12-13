@@ -11,6 +11,19 @@ worker, both backed by PostgreSQL. There is no public HTTP endpoint.
 - Architecture and operations: [`docs/plan.md`](docs/plan.md)
 - Data retention: [`docs/data-retention.md`](docs/data-retention.md)
 
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/), plus
+a Telegram bot token for development from [@BotFather](https://t.me/BotFather).
+
+```bash
+cp backend/.env.example backend/.env   # then fill in the token and your Telegram user ID
+just sync                              # install dependencies
+just bot                               # run the bot; Ctrl+C to stop
+```
+
+Send `/start` to your dev bot. Other recipes: `just lint`, `just test`, `just fmt`.
+
 ## License
 
 [MIT](LICENSE)

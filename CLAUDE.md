@@ -15,15 +15,15 @@ Run these from the repo root:
 
 | Task | Command |
 |---|---|
-| Install deps | `cd backend && uv sync` |
-| Start the stack (postgres, migrate, bot, worker) | `just up` |
-| Stop / follow logs | `just down` / `just logs` |
+| Install deps | `just sync` |
+| Run the bot locally | `just bot` (reads `backend/.env`) |
 | All checks | `just lint && just test` |
-| Lint and types | `just lint` (ruff check, ruff format --check, mypy --strict, lint-imports) |
+| Lint and types | `just lint` (ruff check, ruff format --check, mypy --strict) |
 | Format | `just fmt` |
-| Tests | `just test` (pytest with coverage, fails below 80%; needs Docker) |
-| Migrations | `just migrate` |
-| Dev clock | `just advance-day` (`ENV=dev` only) |
+| Tests | `just test` (pytest with coverage, fails below 80%) |
+
+Add a recipe here when its feature lands (Compose, migrations, the worker, the
+dev clock), not before.
 
 Configuration comes from environment variables (`backend/.env` locally; see
 `backend/.env.example`). Never commit `.env` files or secrets.
@@ -31,7 +31,8 @@ Configuration comes from environment variables (`backend/.env` locally; see
 ## Module and import rules
 
 - Five bounded contexts, `identity`, `game`, `quests`, `ai` and `chat`, plus
-  `platform`, all under `backend/src/rankrise/`.
+  `platform`, all under `backend/src/rankrise/`. Create a context when its first
+  feature needs it; today only `chat` and `platform` exist.
 - Each context has `domain/`, `application/`, `adapters/` and `api.py`.
 - Other contexts import a context **only** through its `api.py`.
 - `domain/` never imports aiogram, discord.py, SQLAlchemy or `rankrise.platform.db`.
@@ -42,8 +43,9 @@ Configuration comes from environment variables (`backend/.env` locally; see
 - Read time through the `Clock` port, never `datetime.now()` in domain or
   application code.
 
-import-linter enforces the import rules (`lint-imports`). Do not weaken a
-contract to make a change pass; fix the dependency instead.
+import-linter will enforce the import rules (`lint-imports`) once there is a
+second context. Do not weaken a contract to make a change pass; fix the
+dependency instead.
 
 ## Testing conventions
 
@@ -71,8 +73,7 @@ contract to make a change pass; fix the dependency instead.
 
 ## Definition of done
 
-- All checks green: ruff, mypy --strict, import-linter and pytest (coverage at or
-  above 80%).
+- All checks green: `just lint` and `just test` (coverage at or above 80%).
 - Tests added or updated for the change.
 - `docs/plan.md` updated when an architectural decision changes, including its
   entry under Decisions (choice, rejected alternatives, reason).
