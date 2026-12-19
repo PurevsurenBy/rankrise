@@ -44,8 +44,19 @@ anyway: Imager is where you set up SSH keys, and Lite has no desktop using RAM.
 ssh <user>@homepi.local
 ```
 
-If `homepi.local` does not resolve (common from WSL), find the Pi's IP
-address in your router's device list and use `ssh <user>@<ip>`. Then:
+WSL cannot resolve `.local` names. Get the IP from Windows instead: run
+`ping -4 homepi.local` in PowerShell, or find the Pi in your router's device
+list, then `ssh <user>@<ip>`. Reserve that IP for the Pi in the router (a DHCP
+reservation) so it never changes, and add a shortcut to `~/.ssh/config`:
+
+```
+Host homepi
+    HostName <ip>
+    User <user>
+```
+
+After a reboot the Pi needs about a minute before SSH answers; "No route to
+host" until then is normal. Then:
 
 ```bash
 sudo apt update && sudo apt full-upgrade -y
@@ -58,8 +69,27 @@ sudo reboot
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker "$USER"
 exit                      # log out and back in so the group applies
+```
+
+Reconnect, then check. "permission denied ... docker.sock" means the group has
+not applied yet: log out and in again.
+
+```bash
+groups                    # must include docker
 docker run --rm hello-world
 ```
+
+Raspberry Pi OS turns off memory limits for containers by default, so Docker
+would warn and ignore `mem_limit`. Turn them on (the file must stay one line):
+
+```bash
+sudo sed -i '1 s/$/ cgroup_enable=memory cgroup_memory=1/' /boot/firmware/cmdline.txt
+cat /boot/firmware/cmdline.txt
+sudo reboot
+```
+
+If the Pi does not boot afterwards, put the SD card in your computer, open
+`cmdline.txt` on the `bootfs` drive and remove the two options.
 
 Cap container logs for every app on the Pi, so none of them fills the SD card:
 
@@ -84,6 +114,10 @@ docker compose logs -f    # look for "telegram.polling"; Ctrl+C stops following,
 
 Send `/start` to the Pi's bot. The reply ends with the build line, e.g.
 `build 0.1.0 (1488675)`.
+
+Check the limits apply: `docker stats --no-stream` should show `256MiB` in the
+LIMIT column. If it shows the whole Pi's memory, the container was created
+before memory limits were on; run `docker compose up -d --force-recreate`.
 
 The bot restarts on its own after a crash or a reboot (`restart: unless-stopped`).
 
