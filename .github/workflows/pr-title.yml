@@ -1,7 +1,9 @@
 name: PR title
 
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter on public
+# repos by default, and the title check needs only read access, which fork PRs get.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions: {}
@@ -13,7 +15,7 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      # Reads only the PR title through the API; never checks out PR code.
+      # Reads only the PR title from the event; never checks out PR code.
       - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
