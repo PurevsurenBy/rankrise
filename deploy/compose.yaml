@@ -1,0 +1,21 @@
+# Runs Rankrise on the Pi (docs/pi-setup.md). Lives next to a .env in ~/rankrise.
+# Deploy a new build: change RANKRISE_TAG in .env, then `docker compose pull && docker compose up -d`.
+
+services:
+  bot:
+    image: ghcr.io/purevsurenby/rankrise:${RANKRISE_TAG:?set RANKRISE_TAG in .env}
+    command: ["bot"]
+    env_file: .env
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 1.0
+    init: true # forwards SIGTERM so the bot stops polling cleanly
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m # spare the SD card
+        max-file: "3"
