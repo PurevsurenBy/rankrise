@@ -4,7 +4,7 @@ How to run Rankrise on a Raspberry Pi with Docker Compose. The bot only makes
 outgoing connections (long polling), so the Pi needs no open ports or domain.
 
 The Pi can be shared with other apps. Each app gets its own folder and Compose
-project (Rankrise lives in `~/rankrise`), and the bot is capped at 256 MB of RAM
+project (Rankrise lives in `~/rankrise`), and the bot is capped at 512 MB of RAM
 and one CPU core.
 
 ## What you need
@@ -115,7 +115,7 @@ docker compose logs -f    # look for "telegram.polling"; Ctrl+C stops following,
 Send `/start` to the Pi's bot. The reply ends with the build line, e.g.
 `build 0.1.0 (1488675)`.
 
-Check the limits apply: `docker stats --no-stream` should show `256MiB` in the
+Check the limits apply: `docker stats --no-stream` should show `512MiB` in the
 LIMIT column. If it shows the whole Pi's memory, the container was created
 before memory limits were on; run `docker compose up -d --force-recreate`.
 
