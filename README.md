@@ -10,6 +10,7 @@ worker, both backed by PostgreSQL. There is no public HTTP endpoint.
 
 - Architecture and operations: [`docs/plan.md`](docs/plan.md)
 - Data retention: [`docs/data-retention.md`](docs/data-retention.md)
+- Running on a Raspberry Pi: [`docs/pi-setup.md`](docs/pi-setup.md)
 
 ## Run it locally
 
