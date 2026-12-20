@@ -1,0 +1,12 @@
+# Runs ~/rankrise/deploy.sh once (docs/pi-setup.md, "Automatic deploys").
+# Installed to /etc/systemd/system with User= set to the Pi's user.
+[Unit]
+Description=Deploy the newest Rankrise release
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=REPLACED_ON_INSTALL
+WorkingDirectory=~
+ExecStart=/bin/bash rankrise/deploy.sh

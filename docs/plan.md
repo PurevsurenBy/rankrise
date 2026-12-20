@@ -137,12 +137,15 @@ development they live in `backend/.env`, which is gitignored; only
   [`deploy/compose.yaml`](../deploy/compose.yaml); setup is in
   [`pi-setup.md`](pi-setup.md). The Pi is shared with other apps, so each
   service has memory and CPU limits.
-- **Deploying**: manual for now. The Pi's `.env` (see `deploy/.env.example`)
-  holds `RANKRISE_TAG`, which picks the image (`sha-<full commit>`), and
-  `POSTGRES_PASSWORD`. Change the tag and run
-  `docker compose pull && docker compose up -d`; migrate runs before the bot
-  starts. Roll back by setting the previous tag, as long as that version works
-  with the current schema (migrations are not undone).
+- **Deploying**: each release goes to the Pi automatically. A systemd timer runs
+  [`deploy/deploy.sh`](../deploy/deploy.sh) every 30 minutes; when a newer
+  release tag exists, it sets `RANKRISE_TAG` (the image, `sha-<full commit>`) in
+  the Pi's `.env`, downloads that release's `compose.yaml` and runs
+  `docker compose up -d`, so migrate runs before the bot starts. If `up` fails,
+  it restores the previous version. A release that adds a required setting
+  needs it in the Pi's `.env` before the release PR is merged. To roll back,
+  pause automatic deploys and set the previous tag, as long as that version
+  works with the current schema (migrations are not undone).
 - **Monitoring**: healthchecks.io. The worker pings `HC_PING_HEARTBEAT` every
   5 minutes; backups ping `HC_PING_BACKUP`.
 - **Backups**: a nightly `pg_dump` uploaded to Cloudflare R2. An R2 lifecycle rule
@@ -211,6 +214,14 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   emulation (free on public repos), images are tagged `sha-<commit>`, and an R2
   lifecycle rule ages backups out within 12 months. Cost: a restore must reapply
   deletions (`rankrise reapply-deletions`).
+- **The Pi pulls releases on a timer.** A systemd timer runs `deploy.sh` every
+  30 minutes, and only releases are deployed. Rejected a GitHub Actions job that
+  connects to the Pi over SSH through Tailscale, and a self-hosted runner on the
+  Pi: the timer needs no inbound access, no secrets in GitHub and no extra
+  service, and GitHub advises against self-hosted runners on public repos.
+  Deploying releases only, not every merge, keeps shipping a deliberate step.
+  Cost: up to 30 minutes of delay (`sudo systemctl start rankrise-deploy` skips
+  it), and the script is checked by shellcheck and tried by hand, not by pytest.
 - **Conventional Commits, release-please, Renovate.** Rejected manual tags with
   Dependabot, and no release process: squash-merged PR titles become the
   changelog, release-please bumps the version, and Renovate batches updates
