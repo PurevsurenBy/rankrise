@@ -33,6 +33,18 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run mypy
 
+  shell:
+    name: Shell scripts
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck deploy/*.sh # preinstalled on GitHub's Ubuntu runners
+
   test:
     name: Tests
     runs-on: ubuntu-24.04

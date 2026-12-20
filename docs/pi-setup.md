@@ -128,24 +128,58 @@ before memory limits were on; run `docker compose up -d --force-recreate`.
 
 The bot restarts on its own after a crash or a reboot (`restart: unless-stopped`).
 
-## Deploy a new version
+## 5. Automatic deploys
 
-Each merge to `master` publishes `ghcr.io/purevsurenby/rankrise:sha-<commit>`.
-To run one:
+Each release (merging the release-please PR) is deployed to the Pi within
+30 minutes. A systemd timer runs `~/rankrise/deploy.sh`, which looks up the
+newest release on GitHub. If the Pi runs something else, it pulls that image,
+downloads the release's `compose.yaml`, sets `RANKRISE_TAG` and runs
+`docker compose up -d`, which applies new migrations before the bot starts. If
+`up` fails (usually a failed migration, which changes nothing), it restores the
+previous version.
+
+Install it once:
+
+```bash
+sudo apt install -y git   # the script asks GitHub for releases with git
+cd ~/rankrise
+base=https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy
+curl -fsSLO "$base/deploy.sh" && chmod +x deploy.sh
+curl -fsSL "$base/rankrise-deploy.service" | sed "s/^User=.*/User=$USER/" \
+  | sudo tee /etc/systemd/system/rankrise-deploy.service
+curl -fsSL "$base/rankrise-deploy.timer" | sudo tee /etc/systemd/system/rankrise-deploy.timer
+sudo systemctl daemon-reload
+sudo systemctl enable --now rankrise-deploy.timer
+sudo systemctl start rankrise-deploy   # run it once now
+journalctl -u rankrise-deploy -n 20    # "Up to date" or "Deployed vX.Y.Z"
+```
+
+Before merging a release that adds a required setting, add the setting to
+`~/rankrise/.env`: nobody is there to edit it during the deploy. A release that
+changes `deploy.sh` or the unit files says so; download them again as above.
+
+| Task | Command |
+|---|---|
+| Deploy now instead of waiting | `sudo systemctl start rankrise-deploy` |
+| Deploy history | `journalctl -u rankrise-deploy` |
+| Next check | `systemctl list-timers rankrise-deploy.timer` |
+| Pause automatic deploys | `touch ~/rankrise/deploy.paused` (remove the file to resume) |
+
+### Roll back or run a specific version
+
+Pause automatic deploys first, or the next check replaces your choice with the
+newest release. Then:
 
 ```bash
 cd ~/rankrise
-curl -fsSLO https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/compose.yaml
-nano .env                 # set RANKRISE_TAG=sha-<full commit>, add any new settings
+touch deploy.paused
+nano .env                 # set RANKRISE_TAG=sha-<full commit>
+curl -fsSLO https://raw.githubusercontent.com/PurevsurenBy/rankrise/<full commit>/deploy/compose.yaml
 docker compose pull && docker compose up -d
-docker image prune -f     # remove old images
 ```
 
-`migrate` runs on every `up` and applies any new database migrations before the
-bot starts.
-
-To roll back, set the previous tag and run the same commands. A rollback does not
-undo migrations, so only roll back to a version that works with the newer schema.
+A rollback does not undo migrations, so only roll back to a version that works
+with the newer schema. Remove `deploy.paused` to go back to the newest release.
 
 ## Upgrading from a bot-only install
 
