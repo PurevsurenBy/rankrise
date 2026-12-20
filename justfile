@@ -23,7 +23,15 @@ migrate:
 bot:
 	cd backend && uv run rankrise bot
 
-# Build the image and run Postgres, migrations and the bot in Docker
+# Run the worker locally: background and periodic jobs (Ctrl+C to stop)
+worker:
+	cd backend && uv run rankrise worker
+
+# Move the dev clock forward, e.g. `just advance-day 3` (ENV=dev only)
+advance-day days="1":
+	cd backend && uv run rankrise dev advance-day --days {{ days }}
+
+# Build the image and run Postgres, migrations, the bot and the worker in Docker
 up:
 	docker compose up --build --detach
 
@@ -31,9 +39,9 @@ up:
 down:
 	docker compose down
 
-# Follow the bot's logs in the Docker stack
+# Follow the bot and worker logs in the Docker stack
 logs:
-	docker compose logs --follow bot
+	docker compose logs --follow bot worker
 
 # ruff, mypy --strict and import-linter
 lint:

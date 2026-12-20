@@ -35,3 +35,9 @@ def test_fake_clock_normalises_to_utc() -> None:
     clock = FakeClock(datetime(2026, 12, 20, 20, 0, tzinfo=plus_eight))
     assert clock.now() == START
     assert clock.now().tzinfo is UTC
+
+
+def test_unfrozen_fake_clock_is_real_time_plus_offset() -> None:
+    clock = FakeClock(offset=timedelta(days=3))
+    expected = datetime.now(UTC) + timedelta(days=3)
+    assert abs(clock.now() - expected) < timedelta(seconds=5)

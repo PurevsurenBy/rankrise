@@ -13,6 +13,8 @@ def test_defaults() -> None:
     assert settings.default_timezone == "UTC"
     assert settings.telegram_bot_token is None
     assert settings.git_commit == "unknown"
+    assert settings.hc_ping_heartbeat is None
+    assert settings.is_dev
 
 
 @pytest.mark.usefixtures("bot_env")
@@ -67,3 +69,10 @@ def test_invalid_env_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError) as caught:
         Settings()
     assert describe_errors(caught.value).startswith("ENV:")
+
+
+def test_heartbeat_url_must_be_a_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HC_PING_HEARTBEAT", "not a url")
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+    assert describe_errors(caught.value).startswith("HC_PING_HEARTBEAT:")

@@ -5,7 +5,8 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 # Import every module that defines tables so autogenerate sees them.
-import rankrise.identity.adapters.orm  # noqa: F401
+import rankrise.identity.adapters.orm
+import rankrise.platform.dev_clock  # noqa: F401
 from rankrise.platform.config import get_settings
 from rankrise.platform.db import Base
 
@@ -19,8 +20,20 @@ def database_url() -> str:
     return url if isinstance(url, str) else get_settings().database_url
 
 
+def include_object(
+    obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
+) -> bool:
+    """Procrastinate's tables come from its own SQL, not our models; autogenerate skips them."""
+    return not (type_ == "table" and name is not None and name.startswith("procrastinate"))
+
+
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        include_object=include_object,
+        compare_type=True,
+    )
     with context.begin_transaction():
         context.run_migrations()
 

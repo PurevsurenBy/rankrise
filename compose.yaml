@@ -1,5 +1,5 @@
-# Local development: `just db` starts only Postgres (for `just bot` on your machine);
-# `just up` runs the whole stack from a locally built image, like the Pi does.
+# Local development: `just db` starts only Postgres (for `just bot` and `just worker` on
+# your machine); `just up` runs the whole stack from a locally built image, like the Pi does.
 # Settings come from backend/.env (copy backend/.env.example).
 
 name: rankrise
@@ -42,6 +42,14 @@ services:
   bot:
     <<: *app
     command: ["bot"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: ["worker"]
     restart: unless-stopped
     depends_on:
       migrate:

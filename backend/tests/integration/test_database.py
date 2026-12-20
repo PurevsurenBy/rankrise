@@ -26,7 +26,9 @@ async def table_names(engine: AsyncEngine) -> set[str]:
 
 
 async def test_migrate_creates_the_tables(engine: AsyncEngine) -> None:
-    assert {"users", "identities", "alembic_version"} <= await table_names(engine)
+    tables = await table_names(engine)
+    assert {"users", "identities", "dev_clock", "alembic_version"} <= tables
+    assert "procrastinate_jobs" in tables
 
 
 def test_migrations_match_the_models(settings: Settings) -> None:

@@ -1,6 +1,6 @@
 # Runs Rankrise on the Pi (docs/pi-setup.md). Lives next to a .env in ~/rankrise.
 # Deploy a new build: change RANKRISE_TAG in .env, then `docker compose pull && docker compose up -d`.
-# Postgres starts first, `migrate` upgrades the schema and exits, then the bot starts.
+# Postgres starts first, `migrate` upgrades the schema and exits, then the bot and the worker start.
 
 name: rankrise
 
@@ -53,6 +53,14 @@ services:
   bot:
     <<: *app
     command: ["bot"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: ["worker"]
     restart: unless-stopped
     depends_on:
       migrate:

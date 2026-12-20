@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import Field, HttpUrl, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from rankrise.platform.version import package_version
@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     default_timezone: str = "UTC"
     telegram_bot_token: SecretStr | None = None
     admin_telegram_user_id: int | None = None
+    hc_ping_heartbeat: HttpUrl | None = None
     app_version: str = Field(default_factory=package_version)
     git_commit: str = "unknown"
 
@@ -51,6 +52,10 @@ class Settings(BaseSettings):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError(f"unknown timezone {value!r}") from exc
         return value
+
+    @property
+    def is_dev(self) -> bool:
+        return self.env == "dev"
 
 
 @lru_cache(maxsize=1)

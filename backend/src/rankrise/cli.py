@@ -14,21 +14,26 @@ from rankrise.platform.logging import configure_logging
 
 log = structlog.get_logger(__name__)
 
-Handler = Callable[[Settings], int]
+Handler = Callable[[Settings, argparse.Namespace], int]
 
 
-def bot(settings: Settings) -> int:
+def bot(settings: Settings, _: argparse.Namespace) -> int:
     asyncio.run(bootstrap.run_bot(settings))
     return 0
 
 
-def migrate(settings: Settings) -> int:
+def worker(settings: Settings, _: argparse.Namespace) -> int:
+    asyncio.run(bootstrap.run_worker(settings))
+    return 0
+
+
+def migrate(settings: Settings, _: argparse.Namespace) -> int:
     bootstrap.run_migrations(settings)
     log.info("migrate.done")
     return 0
 
 
-def healthcheck(settings: Settings) -> int:
+def healthcheck(settings: Settings, _: argparse.Namespace) -> int:
     try:
         asyncio.run(bootstrap.healthcheck(settings))
     except Exception as exc:
@@ -37,8 +42,15 @@ def healthcheck(settings: Settings) -> int:
     return 0
 
 
+def advance_day(settings: Settings, args: argparse.Namespace) -> int:
+    now = asyncio.run(bootstrap.advance_dev_clock(settings, args.days))
+    log.info("dev.advance_day", days=args.days, fake_now=now.isoformat())
+    return 0
+
+
 COMMANDS: dict[str, tuple[Handler, str]] = {
     "bot": (bot, "run the Telegram bot (long polling)"),
+    "worker": (worker, "run background and periodic jobs"),
     "migrate": (migrate, "upgrade the database schema"),
     "healthcheck": (healthcheck, "exit 0 only if the database answers"),
 }
@@ -49,6 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, (handler, help_text) in COMMANDS.items():
         commands.add_parser(name, help=help_text).set_defaults(handler=handler)
+    dev = commands.add_parser("dev", help="development helpers (ENV=dev only)")
+    dev_commands = dev.add_subparsers(dest="dev_command", required=True)
+    advance = dev_commands.add_parser("advance-day", help="move the dev clock forward")
+    advance.add_argument("--days", type=int, default=1, help="days to advance (default 1)")
+    advance.set_defaults(handler=advance_day)
     return parser
 
 
@@ -63,7 +80,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings, process=args.command)
     handler: Handler = args.handler
     try:
-        return handler(settings)
+        return handler(settings, args)
     except bootstrap.ConfigurationError as exc:
         log.error("config.error", error=str(exc))
         return 2

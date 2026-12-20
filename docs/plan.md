@@ -133,8 +133,7 @@ development they live in `backend/.env`, which is gitignored; only
 - **Images**: multi-arch (amd64 and arm64), built natively per architecture in CI
   and published to `ghcr.io/<owner>/rankrise:sha-<commit>`.
 - **Staging and production**: a Raspberry Pi running Docker Compose with
-  Postgres, a one-shot migrate, the bot and the worker. Today it runs Postgres,
-  migrate and the bot (no worker yet), from
+  Postgres, a one-shot migrate, the bot and the worker. Today it runs all four, from
   [`deploy/compose.yaml`](../deploy/compose.yaml); setup is in
   [`pi-setup.md`](pi-setup.md). The Pi is shared with other apps, so each
   service has memory and CPU limits.
