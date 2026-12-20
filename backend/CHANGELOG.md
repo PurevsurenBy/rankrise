@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/PurevsurenBy/rankrise/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+
+### Features
+
+* **identity:** register the admin on /start ([#8](https://github.com/PurevsurenBy/rankrise/issues/8)) ([c747b81](https://github.com/PurevsurenBy/rankrise/commit/c747b8157a189faaf04a8bc810ca0b4ac90aa795))
+
 ## 0.1.0 (2026-12-19)
 
 
