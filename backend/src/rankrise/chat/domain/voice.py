@@ -14,13 +14,23 @@ class BuildInfo:
         return f"build {self.version} ({self.commit[:7]})"
 
 
-def system_online(name: str, build: BuildInfo) -> str:
-    """Reply to the admin's /start while there is no player record yet."""
+def welcome_new(name: str, build: BuildInfo) -> str:
     return "\n".join(
         [
             HEADER,
-            f"Signal acquired. Welcome, {name}.",
-            "The System is online. Registration is not yet available.",
+            f"Signal acquired. Player registered: {name}.",
+            "Further instructions will follow.",
+            build.line(),
+        ]
+    )
+
+
+def welcome_back(name: str, build: BuildInfo) -> str:
+    return "\n".join(
+        [
+            HEADER,
+            f"Signal reacquired. Welcome back, {name}.",
+            "Further instructions will follow.",
             build.line(),
         ]
     )

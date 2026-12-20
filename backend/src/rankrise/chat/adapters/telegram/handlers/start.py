@@ -1,18 +1,24 @@
-from aiogram import F, Router
+from aiogram import Router
 from aiogram.filters import CommandStart
 from aiogram.types import Message
 
-from rankrise.chat.domain import voice
+from rankrise.chat.application.start import StartCommand
+from rankrise.identity.api import PlatformAccount, Provider
 
 
-def build_router(admin_id: int, build: voice.BuildInfo) -> Router:
-    """/start answers the admin only. Everyone else gets no reply until invites exist."""
+async def on_start(message: Message, start_command: StartCommand) -> None:
+    sender = message.from_user
+    if sender is None:  # channel posts have no sender
+        return
+    account = PlatformAccount(Provider.TELEGRAM, str(sender.id))
+    display_name = sender.first_name or sender.username or "Player"
+    reply = await start_command(account, display_name)
+    if reply is not None:  # strangers get no reply until invites exist
+        await message.answer(reply)
 
-    async def on_start(message: Message) -> None:
-        sender = message.from_user
-        name = (sender.first_name if sender else None) or "Player"
-        await message.answer(voice.system_online(name, build))
 
+def build_router() -> Router:
+    """A fresh router per dispatcher; aiogram routers attach to only one parent."""
     router = Router(name="start")
-    router.message.register(on_start, CommandStart(), F.from_user.id == admin_id)
+    router.message.register(on_start, CommandStart())
     return router

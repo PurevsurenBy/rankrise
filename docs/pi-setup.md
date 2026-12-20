@@ -4,8 +4,8 @@ How to run Rankrise on a Raspberry Pi with Docker Compose. The bot only makes
 outgoing connections (long polling), so the Pi needs no open ports or domain.
 
 The Pi can be shared with other apps. Each app gets its own folder and Compose
-project (Rankrise lives in `~/rankrise`), and the bot is capped at 512 MB of RAM
-and one CPU core.
+project (Rankrise lives in `~/rankrise`). Rankrise runs Postgres and the bot,
+each capped at 512 MB of RAM and one CPU core.
 
 ## What you need
 
@@ -99,21 +99,28 @@ echo '{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3
 sudo systemctl restart docker
 ```
 
-## 4. Run the bot
+## 4. Run Rankrise
 
 ```bash
 mkdir -p ~/rankrise && cd ~/rankrise
 curl -fsSLO https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/compose.yaml
 curl -fsSL -o .env https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/.env.example
 chmod 600 .env
-nano .env                 # fill in RANKRISE_TAG, TELEGRAM_BOT_TOKEN and ADMIN_TELEGRAM_USER_ID
+openssl rand -hex 24      # copy this for POSTGRES_PASSWORD
+nano .env                 # fill in RANKRISE_TAG, POSTGRES_PASSWORD, TELEGRAM_BOT_TOKEN
+                          # and ADMIN_TELEGRAM_USER_ID
 docker compose pull
-docker compose up -d
-docker compose logs -f    # look for "telegram.polling"; Ctrl+C stops following, not the bot
+docker compose up -d      # Postgres, then migrate (runs once and exits), then the bot
+docker compose logs -f    # look for "migrate.done" and "telegram.polling"; Ctrl+C stops following
 ```
 
-Send `/start` to the Pi's bot. The reply ends with the build line, e.g.
-`build 0.1.0 (1488675)`.
+Send `/start` to the Pi's bot. The first time it registers you ("Player
+registered"); after that it says "Welcome back". The reply ends with the build
+line, e.g. `build 0.2.0 (abc1234)`.
+
+The database lives in the Docker volume `rankrise_postgres-data`. It survives
+restarts, `docker compose down` and new versions; only `docker compose down -v`
+deletes it.
 
 Check the limits apply: `docker stats --no-stream` should show `512MiB` in the
 LIMIT column. If it shows the whole Pi's memory, the container was created
@@ -133,7 +140,24 @@ docker compose pull && docker compose up -d
 docker image prune -f     # remove old images
 ```
 
-To roll back, set the previous tag and run the same commands.
+`migrate` runs on every `up` and applies any new database migrations before the
+bot starts.
+
+To roll back, set the previous tag and run the same commands. A rollback does not
+undo migrations, so only roll back to a version that works with the newer schema.
+
+## Upgrading from a bot-only install
+
+Versions up to 0.1.0 ran only the bot. To move to a version with the database:
+
+```bash
+cd ~/rankrise
+curl -fsSLO https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/compose.yaml
+openssl rand -hex 24      # copy this
+nano .env                 # add POSTGRES_PASSWORD=<it> and DEFAULT_TIMEZONE=UTC,
+                          # and set RANKRISE_TAG to the new version
+docker compose pull && docker compose up -d
+```
 
 ## Everyday commands
 
@@ -144,3 +168,4 @@ To roll back, set the previous tag and run the same commands.
 | Restart | `docker compose restart` |
 | Stop | `docker compose down` |
 | Memory and CPU of every app | `docker stats --no-stream` |
+| Database shell | `docker compose exec postgres psql -U rankrise` |

@@ -4,23 +4,33 @@ from pathlib import Path
 import pytest
 
 from rankrise.platform.config import get_settings
+from tests.telegram_fakes import bot, session  # noqa: F401  # shared fixtures
 
 SETTING_NAMES = (
     "ENV",
     "LOG_LEVEL",
+    "DATABASE_URL",
+    "DEFAULT_TIMEZONE",
     "TELEGRAM_BOT_TOKEN",
     "ADMIN_TELEGRAM_USER_ID",
     "APP_VERSION",
     "GIT_COMMIT",
 )
 
+# Unit tests never connect; this only satisfies the required setting.
+UNIT_DATABASE_URL = "postgresql+psycopg://rankrise:rankrise@localhost:5432/rankrise"
+
 
 @pytest.fixture(autouse=True)
-def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+def isolated_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request: pytest.FixtureRequest
+) -> Iterator[None]:
     """Never read a developer's backend/.env, and start every test from a clean environment."""
     monkeypatch.chdir(tmp_path)
     for name in SETTING_NAMES:
         monkeypatch.delenv(name, raising=False)
+    if "integration" not in request.keywords:
+        monkeypatch.setenv("DATABASE_URL", UNIT_DATABASE_URL)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -28,6 +38,6 @@ def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterat
 
 @pytest.fixture
 def bot_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The minimum configuration `rankrise bot` needs."""
+    """The extra configuration `rankrise bot` needs."""
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "42:SECRET-TOKEN")
     monkeypatch.setenv("ADMIN_TELEGRAM_USER_ID", "1001")

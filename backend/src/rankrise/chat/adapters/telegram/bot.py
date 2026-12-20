@@ -2,15 +2,15 @@ import structlog
 from aiogram import Bot, Dispatcher
 
 from rankrise.chat.adapters.telegram.handlers import start
-from rankrise.chat.domain.voice import BuildInfo
+from rankrise.chat.application.start import StartCommand
 
 log = structlog.get_logger(__name__)
 
 
-def build_dispatcher(admin_id: int, build: BuildInfo) -> Dispatcher:
-    """Dispatcher with every handler wired."""
-    dispatcher = Dispatcher()
-    dispatcher.include_router(start.build_router(admin_id, build))
+def build_dispatcher(start_command: StartCommand) -> Dispatcher:
+    """Dispatcher with every handler wired. Dependencies reach handlers as keyword arguments."""
+    dispatcher = Dispatcher(start_command=start_command)
+    dispatcher.include_router(start.build_router())
     return dispatcher
 
 

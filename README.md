@@ -14,16 +14,20 @@ worker, both backed by PostgreSQL. There is no public HTTP endpoint.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/), plus
+You need [uv](https://docs.astral.sh/uv/), [just](https://just.systems/) and
+[Docker](https://docs.docker.com/get-docker/) with Compose, plus
 a Telegram bot token for development from [@BotFather](https://t.me/BotFather).
 
 ```bash
 cp backend/.env.example backend/.env   # then fill in the token and your Telegram user ID
 just sync                              # install dependencies
+just db                                # start Postgres in Docker
+just migrate                           # create the tables
 just bot                               # run the bot; Ctrl+C to stop
 ```
 
-Send `/start` to your dev bot. Other recipes: `just lint`, `just test`, `just fmt`.
+Send `/start` to your dev bot. Other recipes: `just lint`, `just test`, `just fmt`,
+and `just up` to run the whole stack in Docker.
 
 ## License
 

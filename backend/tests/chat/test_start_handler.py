@@ -1,131 +1,92 @@
 """/start through the real aiogram dispatcher, with outbound Telegram calls captured."""
 
-from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
-from typing import Any
-
 import pytest
 from aiogram import Bot
-from aiogram.client.session.base import BaseSession
-from aiogram.methods import GetMe, SendMessage, TelegramMethod
-from aiogram.methods.base import TelegramType
-from aiogram.types import Chat, Message, MessageEntity, Update, User
+from aiogram.methods import GetMe
 
-from rankrise import bootstrap
-from rankrise.chat.api import BuildInfo, build_dispatcher, run_polling
-from rankrise.platform.config import get_settings
+from rankrise.chat.api import BuildInfo, StartCommand, build_dispatcher, run_polling
+from rankrise.identity.api import (
+    PlatformAccount,
+    Player,
+    Provider,
+    RegistrationOutcome,
+    RegistrationResult,
+)
+from tests.telegram_fakes import RecordingSession, sent_texts, text_update
 
 ADMIN_ID = 1001
 STRANGER_ID = 2002
 BUILD = BuildInfo(version="0.1.0", commit="a1b2c3d4e5")
-SENT_AT = datetime(2026, 12, 13, tzinfo=UTC)
 
 
-class RecordingSession(BaseSession):
-    """Captures requests instead of calling api.telegram.org."""
+class FakeRegister:
+    """Admin-only registration, remembered across calls."""
 
     def __init__(self) -> None:
-        super().__init__()
-        self.requests: list[TelegramMethod[Any]] = []
-        self.closed = False
+        self.players: dict[PlatformAccount, Player] = {}
+        self.calls: list[tuple[PlatformAccount, str]] = []
 
-    async def make_request(
-        self,
-        bot: Bot,
-        method: TelegramMethod[TelegramType],
-        timeout: int | None = None,  # noqa: ASYNC109  # aiogram's signature
-    ) -> TelegramType:
-        self.requests.append(method)
-        result: object
-        if isinstance(method, GetMe):
-            result = User(id=42, is_bot=True, first_name="Rankrise", username="rankrise_dev_bot")
-        else:
-            assert isinstance(method, SendMessage)
-            assert method.chat_id is not None
-            result = Message(
-                message_id=999,
-                date=SENT_AT,
-                chat=Chat(id=int(method.chat_id), type="private"),
-                text=method.text,
-            )
-        return result  # type: ignore[return-value]
-
-    async def stream_content(
-        self,
-        url: str,
-        headers: dict[str, Any] | None = None,
-        timeout: int = 30,  # noqa: ASYNC109  # aiogram's signature
-        chunk_size: int = 65536,
-        raise_for_status: bool = True,
-    ) -> AsyncGenerator[bytes]:
-        raise NotImplementedError
-        yield b""
-
-    async def close(self) -> None:
-        self.closed = True
+    async def __call__(self, account: PlatformAccount, display_name: str) -> RegistrationResult:
+        self.calls.append((account, display_name))
+        if account in self.players:
+            return RegistrationResult(RegistrationOutcome.RETURNING, self.players[account])
+        if account != PlatformAccount(Provider.TELEGRAM, str(ADMIN_ID)):
+            return RegistrationResult(RegistrationOutcome.NOT_INVITED, None)
+        player = Player(len(self.players) + 1, display_name, "UTC")
+        self.players[account] = player
+        return RegistrationResult(RegistrationOutcome.REGISTERED, player)
 
 
-def text_update(user_id: int, first_name: str, text: str = "/start") -> Update:
-    user = User(id=user_id, is_bot=False, first_name=first_name)
-    entities = [MessageEntity(type="bot_command", offset=0, length=len(text))]
-    message = Message(
-        message_id=1,
-        date=SENT_AT,
-        chat=Chat(id=user_id, type="private"),
-        from_user=user,
-        text=text,
-        entities=entities if text.startswith("/") else None,
-    )
-    return Update(update_id=1, message=message)
-
-
-@pytest.fixture
-def session() -> RecordingSession:
-    return RecordingSession()
-
-
-@pytest.fixture
-def bot(session: RecordingSession) -> Bot:
-    return Bot(token="42:TEST", session=session)
-
-
-def sent_texts(session: RecordingSession) -> list[tuple[int | str | None, str]]:
-    return [(m.chat_id, m.text) for m in session.requests if isinstance(m, SendMessage)]
-
-
-async def test_admin_start_gets_system_online_with_build(
+async def test_admin_start_registers_and_greets_with_build(
     bot: Bot, session: RecordingSession
 ) -> None:
-    dispatcher = build_dispatcher(ADMIN_ID, BUILD)
+    register = FakeRegister()
+    dispatcher = build_dispatcher(StartCommand(register, BUILD))
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
 
+    assert register.calls == [(PlatformAccount(Provider.TELEGRAM, str(ADMIN_ID)), "Purev")]
     [(chat_id, text)] = sent_texts(session)
     assert chat_id == ADMIN_ID
-    assert "Signal acquired. Welcome, Purev." in text
+    assert "Signal acquired. Player registered: Purev." in text
     assert text.endswith("build 0.1.0 (a1b2c3d)")
 
 
+async def test_second_start_welcomes_back(bot: Bot, session: RecordingSession) -> None:
+    register = FakeRegister()
+    dispatcher = build_dispatcher(StartCommand(register, BUILD))
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+
+    assert len(register.players) == 1
+    assert "Signal reacquired. Welcome back, Purev." in sent_texts(session)[-1][1]
+
+
 async def test_stranger_gets_no_reply(bot: Bot, session: RecordingSession) -> None:
-    dispatcher = build_dispatcher(ADMIN_ID, BUILD)
+    register = FakeRegister()
+    dispatcher = build_dispatcher(StartCommand(register, BUILD))
 
     await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve"))
 
+    assert register.players == {}
     assert sent_texts(session) == []
 
 
 async def test_other_messages_are_ignored(bot: Bot, session: RecordingSession) -> None:
-    dispatcher = build_dispatcher(ADMIN_ID, BUILD)
+    register = FakeRegister()
+    dispatcher = build_dispatcher(StartCommand(register, BUILD))
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", text="hello"))
 
+    assert register.calls == []
     assert sent_texts(session) == []
 
 
 async def test_run_polling_closes_the_session(
     monkeypatch: pytest.MonkeyPatch, session: RecordingSession
 ) -> None:
-    dispatcher = build_dispatcher(ADMIN_ID, BUILD)
+    dispatcher = build_dispatcher(StartCommand(FakeRegister(), BUILD))
     polled: list[Bot] = []
 
     async def fake_start_polling(*bots: Bot, **_: object) -> None:
@@ -141,17 +102,3 @@ async def test_run_polling_closes_the_session(
     assert [type(m) for m in session.requests] == [GetMe]
     assert len(polled) == 1
     assert session.closed
-
-
-@pytest.mark.usefixtures("bot_env")
-async def test_bootstrap_wires_settings_into_the_bot(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-
-    async def fake_run_polling(token: str, dispatcher: object) -> None:
-        calls.append(token)
-
-    monkeypatch.setattr(bootstrap, "run_polling", fake_run_polling)
-
-    await bootstrap.run_bot(get_settings())
-
-    assert calls == ["42:SECRET-TOKEN"]
