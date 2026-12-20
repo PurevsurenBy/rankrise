@@ -102,3 +102,16 @@ async def test_run_polling_closes_the_session(
     assert [type(m) for m in session.requests] == [GetMe]
     assert len(polled) == 1
     assert session.closed
+
+
+async def test_before_update_hook_runs_for_each_update(bot: Bot) -> None:
+    calls: list[str] = []
+
+    async def hook() -> None:
+        calls.append("tick")
+
+    dispatcher = build_dispatcher(StartCommand(FakeRegister(), BUILD), before_update=hook)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", text="hello"))
+
+    assert calls == ["tick", "tick"]

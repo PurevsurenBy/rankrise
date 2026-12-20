@@ -1,16 +1,38 @@
+from collections.abc import Awaitable, Callable
+from typing import Any
+
 import structlog
-from aiogram import Bot, Dispatcher
+from aiogram import BaseMiddleware, Bot, Dispatcher
+from aiogram.types import TelegramObject
 
 from rankrise.chat.adapters.telegram.handlers import start
 from rankrise.chat.application.start import StartCommand
 
 log = structlog.get_logger(__name__)
 
+BeforeUpdate = Callable[[], Awaitable[None]]
+Handler = Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]]
 
-def build_dispatcher(start_command: StartCommand) -> Dispatcher:
+
+class BeforeUpdateMiddleware(BaseMiddleware):
+    """Runs a hook before every update, e.g. to refresh the dev clock."""
+
+    def __init__(self, hook: BeforeUpdate) -> None:
+        self._hook = hook
+
+    async def __call__(self, handler: Handler, event: TelegramObject, data: dict[str, Any]) -> Any:
+        await self._hook()
+        return await handler(event, data)
+
+
+def build_dispatcher(
+    start_command: StartCommand, before_update: BeforeUpdate | None = None
+) -> Dispatcher:
     """Dispatcher with every handler wired. Dependencies reach handlers as keyword arguments."""
     dispatcher = Dispatcher(start_command=start_command)
     dispatcher.include_router(start.build_router())
+    if before_update is not None:
+        dispatcher.update.outer_middleware(BeforeUpdateMiddleware(before_update))
     return dispatcher
 
 

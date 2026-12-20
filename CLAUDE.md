@@ -18,7 +18,8 @@ Run these from the repo root:
 | Install deps | `just sync` |
 | Local Postgres | `just db` (Compose, port 5432 on localhost) |
 | Migrations | `just migrate` (against the local Postgres) |
-| Run the bot locally | `just bot` (reads `backend/.env`; needs `just db` and `just migrate`) |
+| Run the bot / worker locally | `just bot` / `just worker` (read `backend/.env`; need `just db` and `just migrate`) |
+| Dev clock | `just advance-day 3` (`ENV=dev` only; the bot and worker pick it up) |
 | Whole stack in Docker | `just up` / `just logs` / `just down` |
 | All checks | `just lint && just test` |
 | Lint and types | `just lint` (ruff check, ruff format --check, mypy --strict, lint-imports) |
@@ -26,7 +27,7 @@ Run these from the repo root:
 | Tests | `just test` (pytest with coverage, fails below 80%; integration tests need Docker) |
 | New migration | `cd backend && uv run alembic revision --autogenerate -m "..."` (needs `just db`) |
 
-Add a recipe here when its feature lands (the worker, the dev clock), not before.
+Add a recipe here when its feature lands, not before.
 
 Configuration comes from environment variables (`backend/.env` locally; see
 `backend/.env.example`). Never commit `.env` files or secrets.

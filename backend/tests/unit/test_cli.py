@@ -9,10 +9,37 @@ from rankrise.platform.config import Settings, get_settings
 
 def test_parser_knows_every_command() -> None:
     parser = cli.build_parser()
-    for name in ("bot", "migrate", "healthcheck"):
+    for name in ("bot", "worker", "migrate", "healthcheck"):
         args = parser.parse_args([name])
         assert args.command == name
         assert args.handler is cli.COMMANDS[name][0]
+    dev = parser.parse_args(["dev", "advance-day", "--days", "3"])
+    assert (dev.command, dev.dev_command, dev.days) == ("dev", "advance-day", 3)
+    assert dev.handler is cli.advance_day
+
+
+def test_worker_runs_with_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Settings] = []
+
+    async def fake_run_worker(settings: Settings) -> None:
+        seen.append(settings)
+
+    monkeypatch.setattr(bootstrap, "run_worker", fake_run_worker)
+    assert cli.run(["worker"]) == 0
+    assert len(seen) == 1
+
+
+def test_advance_day_refuses_outside_dev(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ENV", "prod")
+    assert cli.run(["dev", "advance-day"]) == 2
+    assert "only works when ENV=dev" in capsys.readouterr().out
+
+
+def test_advance_day_rejects_non_positive_days(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.run(["dev", "advance-day", "--days", "0"]) == 2
+    assert "at least 1" in capsys.readouterr().out
 
 
 def test_invalid_configuration_goes_to_stderr(

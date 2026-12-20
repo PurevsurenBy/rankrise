@@ -1,20 +1,28 @@
 """Composition root: the only module that wires adapters from several contexts together."""
 
+from datetime import datetime, timedelta
+
+import structlog
 from alembic import command
 from alembic.config import Config
+from procrastinate import App
 from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rankrise.chat.api import BuildInfo, StartCommand, build_dispatcher, run_polling
 from rankrise.identity.api import PlatformAccount, Provider, build_register_player
-from rankrise.platform import db
-from rankrise.platform.clock import SystemClock
+from rankrise.platform import db, dev_clock, heartbeat
+from rankrise.platform.clock import Clock, FakeClock, SystemClock
 from rankrise.platform.config import Settings
+from rankrise.platform.jobs import create_job_app
+
+log = structlog.get_logger(__name__)
 
 MIGRATIONS = "rankrise:migrations"
 
 
 class ConfigurationError(Exception):
-    """A setting the requested command needs is missing."""
+    """A setting the requested command needs is missing or not allowed."""
 
 
 def admin_accounts(settings: Settings) -> frozenset[PlatformAccount]:
@@ -38,21 +46,50 @@ def _bot_token(settings: Settings) -> SecretStr:
     return token
 
 
+async def build_clock(settings: Settings, engine: AsyncEngine) -> Clock:
+    """System time, except in dev: real time plus the offset `dev advance-day` stored."""
+    if settings.is_dev:
+        return FakeClock(offset=await dev_clock.load_offset(engine))
+    return SystemClock()
+
+
 async def run_bot(settings: Settings) -> None:
     token = _bot_token(settings)
     engine = db.create_engine(settings.database_url)
     try:
+        clock = await build_clock(settings, engine)
         register = build_register_player(
             db.create_session_factory(engine),
-            SystemClock(),
+            clock,
             settings.default_timezone,
             admin_accounts(settings),
         )
+        before_update = None
+        if isinstance(clock, FakeClock):
+            fake = clock
+
+            async def refresh_dev_clock() -> None:
+                """Pick up `dev advance-day` without restarting the bot."""
+                fake.offset = await dev_clock.load_offset(engine)
+
+            before_update = refresh_dev_clock
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
-        dispatcher = build_dispatcher(StartCommand(register, build))
+        dispatcher = build_dispatcher(StartCommand(register, build), before_update)
         await run_polling(token.get_secret_value(), dispatcher)
     finally:
         await engine.dispose()
+
+
+def job_app(settings: Settings) -> App:
+    return create_job_app(settings.database_url, {"platform": heartbeat.build_blueprint()})
+
+
+async def run_worker(settings: Settings) -> None:
+    """Run background and periodic jobs until SIGINT or SIGTERM."""
+    app = job_app(settings)
+    async with app.open_async():
+        log.info("worker.started")
+        await app.run_worker_async()
 
 
 def migrations_config(database_url: str) -> Config:
@@ -63,7 +100,7 @@ def migrations_config(database_url: str) -> Config:
 
 
 def run_migrations(settings: Settings) -> None:
-    """Upgrade the database schema to the newest migration."""
+    """Upgrade the database schema, Procrastinate's included, to the newest migration."""
     command.upgrade(migrations_config(settings.database_url), "head")
 
 
@@ -74,3 +111,17 @@ async def healthcheck(settings: Settings) -> None:
         await db.ping(engine)
     finally:
         await engine.dispose()
+
+
+async def advance_dev_clock(settings: Settings, days: int) -> datetime:
+    """Move the shared dev clock forward and return the new fake time."""
+    if not settings.is_dev:
+        raise ConfigurationError("`rankrise dev advance-day` only works when ENV=dev")
+    if days < 1:
+        raise ConfigurationError("--days must be at least 1")
+    engine = db.create_engine(settings.database_url)
+    try:
+        offset = await dev_clock.advance(engine, timedelta(days=days))
+    finally:
+        await engine.dispose()
+    return FakeClock(offset=offset).now()

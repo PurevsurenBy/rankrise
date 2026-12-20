@@ -4,8 +4,8 @@ How to run Rankrise on a Raspberry Pi with Docker Compose. The bot only makes
 outgoing connections (long polling), so the Pi needs no open ports or domain.
 
 The Pi can be shared with other apps. Each app gets its own folder and Compose
-project (Rankrise lives in `~/rankrise`). Rankrise runs Postgres and the bot,
-each capped at 512 MB of RAM and one CPU core.
+project (Rankrise lives in `~/rankrise`). Rankrise runs Postgres, the bot and a
+background worker, each capped at 512 MB of RAM and one CPU core.
 
 ## What you need
 
@@ -110,7 +110,7 @@ openssl rand -hex 24      # copy this for POSTGRES_PASSWORD
 nano .env                 # fill in RANKRISE_TAG, POSTGRES_PASSWORD, TELEGRAM_BOT_TOKEN
                           # and ADMIN_TELEGRAM_USER_ID
 docker compose pull
-docker compose up -d      # Postgres, then migrate (runs once and exits), then the bot
+docker compose up -d      # Postgres, then migrate (runs once and exits), then bot and worker
 docker compose logs -f    # look for "migrate.done" and "telegram.polling"; Ctrl+C stops following
 ```
 
@@ -135,7 +135,8 @@ To run one:
 
 ```bash
 cd ~/rankrise
-nano .env                 # set RANKRISE_TAG=sha-<full commit>
+curl -fsSLO https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/compose.yaml
+nano .env                 # set RANKRISE_TAG=sha-<full commit>, add any new settings
 docker compose pull && docker compose up -d
 docker image prune -f     # remove old images
 ```
