@@ -133,14 +133,17 @@ development they live in `backend/.env`, which is gitignored; only
 - **Images**: multi-arch (amd64 and arm64), built natively per architecture in CI
   and published to `ghcr.io/<owner>/rankrise:sha-<commit>`.
 - **Staging and production**: a Raspberry Pi running Docker Compose with
-  Postgres, a one-shot migrate, the bot and the worker. Today it runs only the
-  bot, from [`deploy/compose.yaml`](../deploy/compose.yaml); setup is in
+  Postgres, a one-shot migrate, the bot and the worker. Today it runs Postgres,
+  migrate and the bot (no worker yet), from
+  [`deploy/compose.yaml`](../deploy/compose.yaml); setup is in
   [`pi-setup.md`](pi-setup.md). The Pi is shared with other apps, so each
   service has memory and CPU limits.
-- **Deploying**: manual for now. `RANKRISE_TAG` in the Pi's `.env` (see
-  `deploy/.env.example`) picks the image, `sha-<full commit>`; change it and run
-  `docker compose pull && docker compose up -d`. Roll back by setting the
-  previous tag.
+- **Deploying**: manual for now. The Pi's `.env` (see `deploy/.env.example`)
+  holds `RANKRISE_TAG`, which picks the image (`sha-<full commit>`), and
+  `POSTGRES_PASSWORD`. Change the tag and run
+  `docker compose pull && docker compose up -d`; migrate runs before the bot
+  starts. Roll back by setting the previous tag, as long as that version works
+  with the current schema (migrations are not undone).
 - **Monitoring**: healthchecks.io. The worker pings `HC_PING_HEARTBEAT` every
   5 minutes; backups ping `HC_PING_BACKUP`.
 - **Backups**: a nightly `pg_dump` uploaded to Cloudflare R2. An R2 lifecycle rule

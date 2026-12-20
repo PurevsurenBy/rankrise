@@ -21,7 +21,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 FROM python:3.14.9-slim-trixie AS runtime
-ARG APP_VERSION=0.0.0
+# Empty unless CI passes it; the app then reports the installed package version.
+ARG APP_VERSION=
 ARG GIT_COMMIT=unknown
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \

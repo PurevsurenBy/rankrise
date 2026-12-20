@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,7 +11,11 @@ Environment = Literal["dev", "staging", "prod"]
 
 
 class Settings(BaseSettings):
-    """Process configuration, read from environment variables (docs/plan.md section 4)."""
+    """Process configuration, read from environment variables (docs/plan.md section 4).
+
+    Only settings every command needs are required here. A command checks the extra
+    ones it needs itself, e.g. `rankrise bot` needs the Telegram token.
+    """
 
     # Empty values in .env count as unset.
     model_config = SettingsConfigDict(
@@ -19,8 +24,10 @@ class Settings(BaseSettings):
 
     env: Environment = "dev"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
-    telegram_bot_token: SecretStr
-    admin_telegram_user_id: int
+    database_url: str = Field(min_length=1)
+    default_timezone: str = "UTC"
+    telegram_bot_token: SecretStr | None = None
+    admin_telegram_user_id: int | None = None
     app_version: str = Field(default_factory=package_version)
     git_commit: str = "unknown"
 
@@ -28,6 +35,22 @@ class Settings(BaseSettings):
     @classmethod
     def _upper_log_level(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_url(cls, value: str) -> str:
+        if not value.startswith("postgresql+psycopg://"):
+            raise ValueError("must start with postgresql+psycopg://")
+        return value
+
+    @field_validator("default_timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown timezone {value!r}") from exc
+        return value
 
 
 @lru_cache(maxsize=1)

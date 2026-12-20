@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] PR title follows Conventional Commits (`feat: ...`, `fix(game): ...`)
-- [ ] `just lint` and `just test` pass (ruff, mypy, pytest)
+- [ ] `just lint` and `just test` pass (ruff, mypy, import-linter, pytest)
 - [ ] Tests added or updated for the change
 - [ ] `docs/plan.md` Decisions updated if an architectural decision changed
 - [ ] Private design docs updated if a game rule or number changed

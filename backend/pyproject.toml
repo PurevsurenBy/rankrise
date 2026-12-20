@@ -9,7 +9,10 @@ license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
     "aiogram>=3.31",
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.1",
+    "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1",
 ]
 
@@ -22,11 +25,13 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.18",
     "mypy>=2.4",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4",
     "pytest-cov>=7.1",
     "ruff>=0.17.1",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.ruff]
@@ -46,11 +51,16 @@ python_version = "3.14"
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
+[[tool.mypy.overrides]]
+module = ["testcontainers.*", "docker.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
+markers = ["integration: needs Docker (Testcontainers Postgres)"]
 addopts = [
     "--strict-markers",
     "--cov",
@@ -60,7 +70,56 @@ addopts = [
 
 [tool.coverage.run]
 branch = true
-source = ["src/rankrise"]
+concurrency = ["greenlet", "thread"]  # SQLAlchemy's async layer runs on greenlets
+source = ["src/rankrise"]  # a path, so Alembic-loaded migration modules count too
 
 [tool.coverage.report]
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]
+
+# Import rules from docs/plan.md section 2.2. Do not weaken these to make a change pass.
+# Add a context to every contract when it is created.
+[tool.importlinter]
+root_package = "rankrise"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "domain/ stays pure: no aiogram, SQLAlchemy, Alembic, psycopg or platform.db"
+type = "forbidden"
+source_modules = ["rankrise.identity.domain", "rankrise.chat.domain"]
+forbidden_modules = ["aiogram", "sqlalchemy", "alembic", "psycopg", "rankrise.platform.db"]
+
+[[tool.importlinter.contracts]]
+name = "Each context is layered: adapters > application > domain"
+type = "layers"
+containers = ["rankrise.identity", "rankrise.chat"]
+layers = ["adapters", "application", "domain"]
+
+[[tool.importlinter.contracts]]
+name = "platform imports no context"
+type = "forbidden"
+source_modules = ["rankrise.platform"]
+forbidden_modules = [
+    "rankrise.identity",
+    "rankrise.chat",
+    "rankrise.bootstrap",
+    "rankrise.cli",
+    "rankrise.migrations",
+]
+
+[[tool.importlinter.contracts]]
+name = "identity internals are reached only through identity.api"
+type = "forbidden"
+source_modules = ["rankrise.chat"]
+forbidden_modules = [
+    "rankrise.identity.domain",
+    "rankrise.identity.application",
+    "rankrise.identity.adapters",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "chat internals are reached only through chat.api"
+type = "forbidden"
+source_modules = ["rankrise.identity"]
+forbidden_modules = ["rankrise.chat.domain", "rankrise.chat.application", "rankrise.chat.adapters"]
+allow_indirect_imports = true

@@ -16,14 +16,17 @@ Run these from the repo root:
 | Task | Command |
 |---|---|
 | Install deps | `just sync` |
-| Run the bot locally | `just bot` (reads `backend/.env`) |
+| Local Postgres | `just db` (Compose, port 5432 on localhost) |
+| Migrations | `just migrate` (against the local Postgres) |
+| Run the bot locally | `just bot` (reads `backend/.env`; needs `just db` and `just migrate`) |
+| Whole stack in Docker | `just up` / `just logs` / `just down` |
 | All checks | `just lint && just test` |
-| Lint and types | `just lint` (ruff check, ruff format --check, mypy --strict) |
+| Lint and types | `just lint` (ruff check, ruff format --check, mypy --strict, lint-imports) |
 | Format | `just fmt` |
-| Tests | `just test` (pytest with coverage, fails below 80%) |
+| Tests | `just test` (pytest with coverage, fails below 80%; integration tests need Docker) |
+| New migration | `cd backend && uv run alembic revision --autogenerate -m "..."` (needs `just db`) |
 
-Add a recipe here when its feature lands (Compose, migrations, the worker, the
-dev clock), not before.
+Add a recipe here when its feature lands (the worker, the dev clock), not before.
 
 Configuration comes from environment variables (`backend/.env` locally; see
 `backend/.env.example`). Never commit `.env` files or secrets.
@@ -32,7 +35,7 @@ Configuration comes from environment variables (`backend/.env` locally; see
 
 - Five bounded contexts, `identity`, `game`, `quests`, `ai` and `chat`, plus
   `platform`, all under `backend/src/rankrise/`. Create a context when its first
-  feature needs it; today only `chat` and `platform` exist.
+  feature needs it; today `identity`, `chat` and `platform` exist.
 - Each context has `domain/`, `application/`, `adapters/` and `api.py`.
 - Other contexts import a context **only** through its `api.py`.
 - `domain/` never imports aiogram, discord.py, SQLAlchemy or `rankrise.platform.db`.
@@ -43,15 +46,15 @@ Configuration comes from environment variables (`backend/.env` locally; see
 - Read time through the `Clock` port, never `datetime.now()` in domain or
   application code.
 
-import-linter will enforce the import rules (`lint-imports`) once there is a
-second context. Do not weaken a contract to make a change pass; fix the
-dependency instead.
+import-linter enforces the import rules (`lint-imports`); add each new context to
+every contract in `backend/pyproject.toml`. Do not weaken a contract to make a
+change pass; fix the dependency instead.
 
 ## Testing conventions
 
 - `tests/unit/`: pure and fast, no Docker, no network.
-- `tests/integration/`: real Postgres through Testcontainers; mark them with
-  `@pytest.mark.integration`.
+- `tests/integration/`: real Postgres through Testcontainers. Everything there is
+  marked `integration` automatically; `just test -m "not integration"` skips them.
 - Chat handlers are tested against fake aiogram updates with outbound Telegram
   calls mocked. Never call the real Telegram API in tests.
 - Use the fake clock for anything time-dependent.
