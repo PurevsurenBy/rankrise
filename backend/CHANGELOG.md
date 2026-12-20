@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/PurevsurenBy/rankrise/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+
+### Features
+
+* **platform:** add worker with heartbeat and dev clock ([#10](https://github.com/PurevsurenBy/rankrise/issues/10)) ([0612e04](https://github.com/PurevsurenBy/rankrise/commit/0612e043318c99dd4b4e0098ecd906a2a73dc618))
+
 ## [0.2.0](https://github.com/PurevsurenBy/rankrise/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 
