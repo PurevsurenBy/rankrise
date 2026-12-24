@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/PurevsurenBy/rankrise/compare/v0.6.1...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* **chat:** choose a timezone with buttons ([#22](https://github.com/PurevsurenBy/rankrise/issues/22)) ([761dbde](https://github.com/PurevsurenBy/rankrise/commit/761dbde65b05d46bb474aa0b364aefbc2872799c))
+
 ## [0.6.1](https://github.com/PurevsurenBy/rankrise/compare/v0.6.0...v0.6.1) (2026-12-24)
 
 
