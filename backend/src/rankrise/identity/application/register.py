@@ -10,6 +10,7 @@ class RegistrationOutcome(StrEnum):
     REGISTERED = "registered"
     RETURNING = "returning"
     NOT_INVITED = "not_invited"
+    INVALID_INVITE = "invalid_invite"
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,13 +34,23 @@ class RegisterPlayer:
         self._clock = clock
         self._default_timezone = default_timezone
 
-    async def __call__(self, account: PlatformAccount, display_name: str) -> RegistrationResult:
+    async def __call__(
+        self, account: PlatformAccount, display_name: str, invite_code: str | None = None
+    ) -> RegistrationResult:
         existing = await self._repository.find_by_account(account)
         if existing is not None:
             return RegistrationResult(RegistrationOutcome.RETURNING, existing)
-        if not self._policy.may_register(account):
+        now = self._clock.now()
+        if self._policy.is_admin(account):
+            player = await self._repository.create(
+                account, display_name, self._default_timezone, now
+            )
+            return RegistrationResult(RegistrationOutcome.REGISTERED, player)
+        if invite_code is None:
             return RegistrationResult(RegistrationOutcome.NOT_INVITED, None)
-        player = await self._repository.create(
-            account, display_name, self._default_timezone, self._clock.now()
+        invited = await self._repository.create_with_invite(
+            invite_code, account, display_name, self._default_timezone, now
         )
-        return RegistrationResult(RegistrationOutcome.REGISTERED, player)
+        if invited is None:
+            return RegistrationResult(RegistrationOutcome.INVALID_INVITE, None)
+        return RegistrationResult(RegistrationOutcome.REGISTERED, invited)

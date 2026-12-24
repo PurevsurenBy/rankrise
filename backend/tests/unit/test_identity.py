@@ -1,7 +1,14 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from rankrise.identity.application.invite import CreateInvite
 from rankrise.identity.application.register import RegisterPlayer, RegistrationOutcome
-from rankrise.identity.domain.model import AccessPolicy, PlatformAccount, Player, Provider
+from rankrise.identity.domain.model import (
+    AccessPolicy,
+    Invite,
+    PlatformAccount,
+    Player,
+    Provider,
+)
 from rankrise.platform.clock import FakeClock
 
 ADMIN = PlatformAccount(Provider.TELEGRAM, "1")
@@ -25,6 +32,21 @@ class InMemoryPlayers:
         self.created_at.append(now)
         return player
 
+    async def create_with_invite(
+        self, code: str, account: PlatformAccount, display_name: str, timezone: str, now: datetime
+    ) -> Player | None:
+        if code != "good":
+            return None
+        return await self.create(account, display_name, timezone, now)
+
+
+class InMemoryInvites:
+    def __init__(self) -> None:
+        self.added: list[Invite] = []
+
+    async def add(self, invite: Invite, now: datetime) -> None:
+        self.added.append(invite)
+
 
 def make_register(players: InMemoryPlayers) -> RegisterPlayer:
     return RegisterPlayer(
@@ -32,11 +54,11 @@ def make_register(players: InMemoryPlayers) -> RegisterPlayer:
     )
 
 
-def test_policy_lets_only_admins_register() -> None:
+def test_policy_knows_the_admins() -> None:
     policy = AccessPolicy(frozenset({ADMIN}))
-    assert policy.may_register(ADMIN)
-    assert not policy.may_register(STRANGER)
-    assert not policy.may_register(PlatformAccount(Provider.DISCORD, "1"))
+    assert policy.is_admin(ADMIN)
+    assert not policy.is_admin(STRANGER)
+    assert not policy.is_admin(PlatformAccount(Provider.DISCORD, "1"))
 
 
 async def test_admin_registers_once_then_returns() -> None:
@@ -59,3 +81,29 @@ async def test_stranger_is_not_invited() -> None:
     assert result.outcome is RegistrationOutcome.NOT_INVITED
     assert result.player is None
     assert players.by_account == {}
+
+
+async def test_stranger_registers_with_a_good_code_only() -> None:
+    players = InMemoryPlayers()
+    register = make_register(players)
+
+    refused = await register(STRANGER, "Eve", "bad")
+    assert (refused.outcome, refused.player) == (RegistrationOutcome.INVALID_INVITE, None)
+
+    accepted = await register(STRANGER, "Eve", "good")
+    assert accepted.outcome is RegistrationOutcome.REGISTERED
+    assert (await register(STRANGER, "Eve")).outcome is RegistrationOutcome.RETURNING
+
+
+async def test_only_admins_create_invites_and_they_last_a_week() -> None:
+    invites = InMemoryInvites()
+    create = CreateInvite(invites, AccessPolicy(frozenset({ADMIN})), FakeClock(NOW))
+
+    assert await create(STRANGER) is None
+    first, second = await create(ADMIN), await create(ADMIN)
+
+    assert first is not None
+    assert second is not None
+    assert invites.added == [first, second]
+    assert first.code != second.code
+    assert first.expires_at == NOW + timedelta(days=7)

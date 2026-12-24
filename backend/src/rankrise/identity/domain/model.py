@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 
@@ -23,10 +24,18 @@ class Player:
 
 
 @dataclass(frozen=True, slots=True)
+class Invite:
+    """A single-use code that lets one new player register before it expires."""
+
+    code: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class AccessPolicy:
-    """Who may register. Only admins for now; invite codes come later."""
+    """Admins register without an invite and may issue invites to others."""
 
     admins: frozenset[PlatformAccount]
 
-    def may_register(self, account: PlatformAccount) -> bool:
+    def is_admin(self, account: PlatformAccount) -> bool:
         return account in self.admins

@@ -58,13 +58,15 @@ class RecordingSession(BaseSession):
         self.closed = True
 
 
-def text_update(user_id: int, first_name: str, text: str = "/start") -> Update:
+def text_update(
+    user_id: int, first_name: str, text: str = "/start", chat_type: str = "private"
+) -> Update:
     user = User(id=user_id, is_bot=False, first_name=first_name)
-    entities = [MessageEntity(type="bot_command", offset=0, length=len(text))]
+    entities = [MessageEntity(type="bot_command", offset=0, length=len(text.split()[0]))]
     message = Message(
         message_id=1,
         date=SENT_AT,
-        chat=Chat(id=user_id, type="private"),
+        chat=Chat(id=user_id, type=chat_type),
         from_user=user,
         text=text,
         entities=entities if text.startswith("/") else None,

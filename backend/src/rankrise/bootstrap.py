@@ -9,8 +9,13 @@ from procrastinate import App
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from rankrise.chat.api import BuildInfo, StartCommand, build_dispatcher, run_polling
-from rankrise.identity.api import PlatformAccount, Provider, build_register_player
+from rankrise.chat.api import BuildInfo, InviteCommand, StartCommand, build_dispatcher, run_polling
+from rankrise.identity.api import (
+    PlatformAccount,
+    Provider,
+    build_create_invite,
+    build_register_player,
+)
 from rankrise.platform import backup, db, dev_clock, heartbeat
 from rankrise.platform.clock import Clock, FakeClock, SystemClock
 from rankrise.platform.config import Settings
@@ -58,12 +63,10 @@ async def run_bot(settings: Settings) -> None:
     engine = db.create_engine(settings.database_url)
     try:
         clock = await build_clock(settings, engine)
-        register = build_register_player(
-            db.create_session_factory(engine),
-            clock,
-            settings.default_timezone,
-            admin_accounts(settings),
-        )
+        session_factory = db.create_session_factory(engine)
+        admins = admin_accounts(settings)
+        register = build_register_player(session_factory, clock, settings.default_timezone, admins)
+        create_invite = build_create_invite(session_factory, clock, admins)
         before_update = None
         if isinstance(clock, FakeClock):
             fake = clock
@@ -74,7 +77,9 @@ async def run_bot(settings: Settings) -> None:
 
             before_update = refresh_dev_clock
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
-        dispatcher = build_dispatcher(StartCommand(register, build), before_update)
+        dispatcher = build_dispatcher(
+            StartCommand(register, build), InviteCommand(create_invite), before_update
+        )
         await run_polling(token.get_secret_value(), dispatcher)
     finally:
         await engine.dispose()
