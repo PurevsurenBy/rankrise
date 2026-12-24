@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/PurevsurenBy/rankrise/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+
+### Features
+
+* **identity:** let players delete their account ([#18](https://github.com/PurevsurenBy/rankrise/issues/18)) ([e8c20d3](https://github.com/PurevsurenBy/rankrise/commit/e8c20d3ccc8fbb40568dffebbc6dc17fce864897))
+
 ## [0.5.0](https://github.com/PurevsurenBy/rankrise/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
