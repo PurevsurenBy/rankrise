@@ -8,6 +8,7 @@ def test_welcome_new() -> None:
         "▣ RANKRISE // SYSTEM\n"
         "Signal acquired. Player registered: Purev.\n"
         "Further instructions will follow.\n"
+        "Send /delete at any time to erase your data.\n"
         "build 0.1.0 (a1b2c3d)"
     )
 

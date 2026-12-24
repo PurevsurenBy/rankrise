@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     default_timezone: str = "UTC"
     telegram_bot_token: SecretStr | None = None
     admin_telegram_user_id: int | None = None
+    deletion_hash_salt: SecretStr | None = Field(default=None, min_length=16)
     hc_ping_heartbeat: HttpUrl | None = None
     hc_ping_backup: HttpUrl | None = None
     r2_account_id: str | None = None

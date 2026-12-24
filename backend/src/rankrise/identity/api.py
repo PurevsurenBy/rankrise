@@ -2,13 +2,20 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rankrise.identity.adapters.deletion import SqlDeletionRepository
 from rankrise.identity.adapters.repository import SqlInviteRepository, SqlPlayerRepository
+from rankrise.identity.application.delete import (
+    DeletePlayer,
+    DeletionOutcome,
+    ReapplyDeletions,
+)
 from rankrise.identity.application.invite import CreateInvite
 from rankrise.identity.application.register import (
     RegisterPlayer,
     RegistrationOutcome,
     RegistrationResult,
 )
+from rankrise.identity.domain.deletion import IdentityHasher, Tombstone
 from rankrise.identity.domain.model import (
     AccessPolicy,
     Invite,
@@ -19,14 +26,19 @@ from rankrise.identity.domain.model import (
 from rankrise.platform.clock import Clock
 
 __all__ = [
+    "DeletionOutcome",
     "Invite",
     "PlatformAccount",
     "Player",
     "Provider",
     "RegistrationOutcome",
     "RegistrationResult",
+    "Tombstone",
     "build_create_invite",
+    "build_delete_player",
+    "build_reapply_deletions",
     "build_register_player",
+    "load_tombstones",
 ]
 
 
@@ -47,3 +59,20 @@ def build_create_invite(
     admins: frozenset[PlatformAccount],
 ) -> CreateInvite:
     return CreateInvite(SqlInviteRepository(session_factory), AccessPolicy(admins), clock)
+
+
+def build_delete_player(
+    session_factory: async_sessionmaker[AsyncSession], clock: Clock, salt: str | None
+) -> DeletePlayer:
+    hasher = IdentityHasher(salt) if salt is not None else None
+    return DeletePlayer(SqlDeletionRepository(session_factory), clock, hasher)
+
+
+def build_reapply_deletions(
+    session_factory: async_sessionmaker[AsyncSession], salt: str
+) -> ReapplyDeletions:
+    return ReapplyDeletions(SqlDeletionRepository(session_factory), IdentityHasher(salt))
+
+
+async def load_tombstones(session_factory: async_sessionmaker[AsyncSession]) -> list[Tombstone]:
+    return await SqlDeletionRepository(session_factory).tombstones()

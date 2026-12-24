@@ -1,4 +1,4 @@
-"""/start and /invite through the real aiogram dispatcher, with outbound Telegram calls captured."""
+"""/start, /invite and /delete through the real dispatcher, outbound calls captured."""
 
 from datetime import UTC, datetime
 
@@ -9,12 +9,14 @@ from aiogram.methods import GetMe
 from rankrise.chat.adapters.telegram.bot import BeforeUpdate
 from rankrise.chat.api import (
     BuildInfo,
+    DeleteCommand,
     InviteCommand,
     StartCommand,
     build_dispatcher,
     run_polling,
 )
 from rankrise.identity.api import (
+    DeletionOutcome,
     Invite,
     PlatformAccount,
     Player,
@@ -58,11 +60,34 @@ async def fake_create_invite(account: PlatformAccount) -> Invite | None:
     return Invite("abc_-123", datetime(2026, 12, 31, 9, 30, tzinfo=UTC))
 
 
+class FakeDelete:
+    """Knows one player, the admin."""
+
+    def __init__(self, *, available: bool = True) -> None:
+        self.available = available
+        self.deleted: list[PlatformAccount] = []
+
+    async def __call__(self, account: PlatformAccount, *, confirmed: bool) -> DeletionOutcome:
+        if account != ADMIN:
+            return DeletionOutcome.NOT_REGISTERED
+        if not self.available:
+            return DeletionOutcome.UNAVAILABLE
+        if not confirmed:
+            return DeletionOutcome.NEEDS_CONFIRMATION
+        self.deleted.append(account)
+        return DeletionOutcome.DELETED
+
+
 def make_dispatcher(
-    register: FakeRegister, before_update: BeforeUpdate | None = None
+    register: FakeRegister,
+    before_update: BeforeUpdate | None = None,
+    delete: FakeDelete | None = None,
 ) -> Dispatcher:
     return build_dispatcher(
-        StartCommand(register, BUILD), InviteCommand(fake_create_invite), before_update
+        StartCommand(register, BUILD),
+        InviteCommand(fake_create_invite),
+        DeleteCommand(delete or FakeDelete()),
+        before_update,
     )
 
 
@@ -182,3 +207,34 @@ async def test_invite_is_silent_for_others_and_in_groups(
     await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/invite"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/invite", "group"))
     assert sent_texts(session) == []
+
+
+async def test_delete_asks_first_and_erases_on_confirm(bot: Bot, session: RecordingSession) -> None:
+    delete = FakeDelete()
+    dispatcher = make_dispatcher(FakeRegister(), delete=delete)
+
+    for text in ("/delete", "/delete yes"):
+        await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", text))
+        assert 'To proceed, send: "/delete confirm"' in sent_texts(session)[-1][1]
+    assert delete.deleted == []
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete Confirm"))
+    assert "Player erased." in sent_texts(session)[-1][1]
+    assert delete.deleted == [ADMIN]
+
+
+async def test_delete_is_silent_for_strangers_and_in_groups(
+    bot: Bot, session: RecordingSession
+) -> None:
+    delete = FakeDelete()
+    dispatcher = make_dispatcher(FakeRegister(), delete=delete)
+    await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/delete confirm"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete confirm", "group"))
+    assert sent_texts(session) == []
+    assert delete.deleted == []
+
+
+async def test_delete_says_when_it_is_unavailable(bot: Bot, session: RecordingSession) -> None:
+    dispatcher = make_dispatcher(FakeRegister(), delete=FakeDelete(available=False))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete confirm"))
+    assert "Nothing was erased." in sent_texts(session)[-1][1]

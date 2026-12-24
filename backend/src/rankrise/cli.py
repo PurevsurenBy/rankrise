@@ -53,6 +53,12 @@ def healthcheck(settings: Settings, _: argparse.Namespace) -> int:
     return 0
 
 
+def reapply_deletions(settings: Settings, args: argparse.Namespace) -> int:
+    removed = asyncio.run(bootstrap.reapply_deletions(settings, args.newer_database))
+    log.info("deletions.reapplied", players_removed=removed)
+    return 0
+
+
 def advance_day(settings: Settings, args: argparse.Namespace) -> int:
     now = asyncio.run(bootstrap.advance_dev_clock(settings, args.days))
     log.info("dev.advance_day", days=args.days, fake_now=now.isoformat())
@@ -73,6 +79,15 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, (handler, help_text) in COMMANDS.items():
         commands.add_parser(name, help=help_text).set_defaults(handler=handler)
+    reapply = commands.add_parser(
+        "reapply-deletions", help="after restoring a backup, erase deleted players again"
+    )
+    reapply.add_argument(
+        "--newer-database",
+        metavar="NAME",
+        help="replaced database on the same server, to copy its newer deletions from",
+    )
+    reapply.set_defaults(handler=reapply_deletions)
     dev = commands.add_parser("dev", help="development helpers (ENV=dev only)")
     dev_commands = dev.add_subparsers(dest="dev_command", required=True)
     advance = dev_commands.add_parser("advance-day", help="move the dev clock forward")
