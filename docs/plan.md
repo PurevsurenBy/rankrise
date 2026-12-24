@@ -23,8 +23,9 @@ Rankrise is an invite-only chat bot that turns daily habits into an RPG.
 Telegram is the first platform. Discord comes later. One person can link both
 platforms to one player.
 
-Access is invite-only. In M1 only the admin (`ADMIN_TELEGRAM_USER_ID`) can get in;
-invite codes arrive in M2.
+Access is invite-only. The admin (`ADMIN_TELEGRAM_USER_ID`) sends `/invite` in a
+private chat and gets a link that registers one player and expires after 7 days.
+Anyone else gets no reply.
 
 ## 2. Architecture
 
@@ -80,16 +81,18 @@ Import rules, enforced by import-linter in CI:
 4. Only the composition root (`rankrise.cli` and `rankrise.bootstrap`) may wire
    adapters from several contexts together.
 
-### 2.3 Data model (M1)
+### 2.3 Data model
 
 - `users` (M1b): one row per player (`id`, `display_name`, `timezone`, `created_at`).
 - `identities` (M1b): links a user to a platform account (`user_id`, `provider`,
   `external_id`, `created_at`), unique on `(provider, external_id)`.
 - `dev_clock` (M1c): a single-row table holding the fake clock's offset, used only
   when `ENV=dev` so that the bot and the worker see the same time.
+- `invites` (M2a): single-use codes (`code`, `created_at`, `expires_at`, `used_at`).
+  They do not record who used them.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
-Later milestones add invites, `deletion_tombstones`, `processed_updates`, quests,
+Later milestones add `deletion_tombstones`, `processed_updates`, quests,
 progress, XP ledger, titles and `ai_usage`.
 
 ### 2.4 Time
@@ -188,6 +191,10 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   Gateway later. Rejected webhooks behind FastAPI or through a tunnel: both
   options here are outbound connections, so the Pi needs no inbound ports, TLS
   or DNS. Cost: one polling process per bot token.
+- **Invite-only access with single-use links.** Rejected open registration, with
+  or without a player limit: it would mean holding strangers' personal data,
+  handling spam and sharing the AI budget with anyone who finds the bot. Opening
+  up later is easy; closing is not. Cost: the admin sends each player a link.
 - **Platform-neutral identity.** `users` plus `identities`, unique on
   `(provider, external_id)`. Rejected the Telegram user ID as the primary key
   and per-platform user tables: game state hangs off `users.id`, registration is

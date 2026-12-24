@@ -11,6 +11,7 @@ and game history. It does not store message contents beyond what a command needs
 | `processed_updates` (Telegram update IDs used to drop duplicates) | 7 days | Daily cleanup job |
 | Container logs | 14 days | Docker log rotation on the host |
 | `ai_usage` (token counts and cost per AI call) | 12 months | Monthly cleanup job |
+| Invite codes | Indefinitely | Not removed; they hold no personal data |
 | Quest and XP history | While the account exists | Removed by `/delete` |
 | Backups | Age out within 12 months | Cloudflare R2 lifecycle rule (see `plan.md`, Operations) |
 

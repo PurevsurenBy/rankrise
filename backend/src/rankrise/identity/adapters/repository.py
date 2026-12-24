@@ -1,15 +1,36 @@
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rankrise.identity.adapters.orm import IdentityRow, UserRow
-from rankrise.identity.domain.model import PlatformAccount, Player
+from rankrise.identity.adapters.orm import IdentityRow, InviteRow, UserRow
+from rankrise.identity.domain.model import Invite, PlatformAccount, Player
 
 
 def _to_player(row: UserRow) -> Player:
     return Player(user_id=row.id, display_name=row.display_name, timezone=row.timezone)
+
+
+async def _insert_player(
+    session: AsyncSession,
+    account: PlatformAccount,
+    display_name: str,
+    timezone: str,
+    now: datetime,
+) -> UserRow:
+    user = UserRow(display_name=display_name, timezone=timezone, created_at=now)
+    session.add(user)
+    await session.flush()
+    session.add(
+        IdentityRow(
+            user_id=user.id,
+            provider=account.provider.value,
+            external_id=account.external_id,
+            created_at=now,
+        )
+    )
+    return user
 
 
 class SqlPlayerRepository:
@@ -33,17 +54,7 @@ class SqlPlayerRepository:
     ) -> Player:
         try:
             async with self._session_factory() as session, session.begin():
-                user = UserRow(display_name=display_name, timezone=timezone, created_at=now)
-                session.add(user)
-                await session.flush()
-                session.add(
-                    IdentityRow(
-                        user_id=user.id,
-                        provider=account.provider.value,
-                        external_id=account.external_id,
-                        created_at=now,
-                    )
-                )
+                user = await _insert_player(session, account, display_name, timezone, now)
             return _to_player(user)
         except IntegrityError:
             # A concurrent /start registered the same identity first; use that player.
@@ -51,3 +62,38 @@ class SqlPlayerRepository:
             if existing is None:
                 raise
             return existing
+
+    async def create_with_invite(
+        self, code: str, account: PlatformAccount, display_name: str, timezone: str, now: datetime
+    ) -> Player | None:
+        try:
+            async with self._session_factory() as session, session.begin():
+                # The row lock makes a second user of the same code wait, then match nothing.
+                invite_id = await session.scalar(
+                    update(InviteRow)
+                    .where(
+                        InviteRow.code == code,
+                        InviteRow.used_at.is_(None),
+                        InviteRow.expires_at > now,
+                    )
+                    .values(used_at=now)
+                    .returning(InviteRow.id)
+                )
+                if invite_id is not None:
+                    user = await _insert_player(session, account, display_name, timezone, now)
+                    # Fail here, not on commit, if this account is already registered.
+                    await session.flush()
+                    return _to_player(user)
+        except IntegrityError:
+            pass  # already registered; the rollback leaves the invite unused
+        # Either the code is no good, or a concurrent /start registered this account first.
+        return await self.find_by_account(account)
+
+
+class SqlInviteRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def add(self, invite: Invite, now: datetime) -> None:
+        async with self._session_factory() as session, session.begin():
+            session.add(InviteRow(code=invite.code, created_at=now, expires_at=invite.expires_at))

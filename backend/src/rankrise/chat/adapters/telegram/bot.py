@@ -5,7 +5,8 @@ import structlog
 from aiogram import BaseMiddleware, Bot, Dispatcher
 from aiogram.types import TelegramObject
 
-from rankrise.chat.adapters.telegram.handlers import start
+from rankrise.chat.adapters.telegram.handlers import invite, start
+from rankrise.chat.application.invite import InviteCommand
 from rankrise.chat.application.start import StartCommand
 
 log = structlog.get_logger(__name__)
@@ -26,11 +27,13 @@ class BeforeUpdateMiddleware(BaseMiddleware):
 
 
 def build_dispatcher(
-    start_command: StartCommand, before_update: BeforeUpdate | None = None
+    start_command: StartCommand,
+    invite_command: InviteCommand,
+    before_update: BeforeUpdate | None = None,
 ) -> Dispatcher:
     """Dispatcher with every handler wired. Dependencies reach handlers as keyword arguments."""
-    dispatcher = Dispatcher(start_command=start_command)
-    dispatcher.include_router(start.build_router())
+    dispatcher = Dispatcher(start_command=start_command, invite_command=invite_command)
+    dispatcher.include_routers(start.build_router(), invite.build_router())
     if before_update is not None:
         dispatcher.update.outer_middleware(BeforeUpdateMiddleware(before_update))
     return dispatcher
