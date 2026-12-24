@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/PurevsurenBy/rankrise/compare/v0.6.0...v0.6.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **identity:** require /delete before confirming ([#20](https://github.com/PurevsurenBy/rankrise/issues/20)) ([9117674](https://github.com/PurevsurenBy/rankrise/commit/9117674f1902eb971df630069b64cff3f18c529b))
+
 ## [0.6.0](https://github.com/PurevsurenBy/rankrise/compare/v0.5.0...v0.6.0) (2026-12-24)
 
 
