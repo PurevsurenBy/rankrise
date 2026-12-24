@@ -57,8 +57,9 @@ async def registered(sessions: Sessions, *user_ids: int) -> set[int]:
 
 
 async def delete(sessions: Sessions, player: PlatformAccount, at: datetime = NOW) -> None:
-    outcome = await build_delete_player(sessions, FakeClock(at), SALT)(player, confirmed=True)
-    assert outcome is DeletionOutcome.DELETED
+    delete_player = build_delete_player(sessions, FakeClock(at), SALT)
+    await delete_player(player, confirmed=False)
+    assert await delete_player(player, confirmed=True) is DeletionOutcome.DELETED
 
 
 async def test_delete_erases_one_player_and_leaves_hashes(sessions: Sessions) -> None:
