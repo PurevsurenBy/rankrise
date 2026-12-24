@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/PurevsurenBy/rankrise/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* **identity:** invite players with single-use links ([#16](https://github.com/PurevsurenBy/rankrise/issues/16)) ([741074f](https://github.com/PurevsurenBy/rankrise/commit/741074fbab2c57c106b1c92014e645ee50fc515a))
+
 ## [0.4.0](https://github.com/PurevsurenBy/rankrise/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 
