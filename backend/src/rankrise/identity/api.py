@@ -16,6 +16,7 @@ from rankrise.identity.application.register import (
     RegistrationOutcome,
     RegistrationResult,
 )
+from rankrise.identity.application.settings import PlayerSettings
 from rankrise.identity.domain.deletion import IdentityHasher, Tombstone
 from rankrise.identity.domain.model import (
     AccessPolicy,
@@ -38,6 +39,7 @@ __all__ = [
     "Tombstone",
     "build_create_invite",
     "build_delete_player",
+    "build_player_settings",
     "build_reapply_deletions",
     "build_register_player",
     "load_tombstones",
@@ -78,3 +80,7 @@ def build_reapply_deletions(
 
 async def load_tombstones(session_factory: async_sessionmaker[AsyncSession]) -> list[Tombstone]:
     return await SqlDeletionRepository(session_factory).tombstones()
+
+
+def build_player_settings(session_factory: async_sessionmaker[AsyncSession]) -> PlayerSettings:
+    return PlayerSettings(SqlPlayerRepository(session_factory))

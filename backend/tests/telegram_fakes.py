@@ -7,9 +7,23 @@ from typing import Any
 import pytest
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import GetMe, SendMessage, TelegramMethod
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    EditMessageText,
+    GetMe,
+    SendMessage,
+    TelegramMethod,
+)
 from aiogram.methods.base import TelegramType
-from aiogram.types import Chat, Message, MessageEntity, Update, User
+from aiogram.types import (
+    CallbackQuery,
+    Chat,
+    InlineKeyboardMarkup,
+    Message,
+    MessageEntity,
+    Update,
+    User,
+)
 
 SENT_AT = datetime(2026, 12, 13, tzinfo=UTC)
 
@@ -32,6 +46,8 @@ class RecordingSession(BaseSession):
         result: object
         if isinstance(method, GetMe):
             result = User(id=42, is_bot=True, first_name="Rankrise", username="rankrise_dev_bot")
+        elif isinstance(method, AnswerCallbackQuery | EditMessageText):
+            result = True
         else:
             assert isinstance(method, SendMessage)
             assert method.chat_id is not None
@@ -72,6 +88,25 @@ def text_update(
         entities=entities if text.startswith("/") else None,
     )
     return Update(update_id=1, message=message)
+
+
+def button_update(user_id: int, action: str) -> Update:
+    """A tap on an inline button below one of the bot's messages."""
+    message = Message(message_id=999, date=SENT_AT, chat=Chat(id=user_id, type="private"))
+    user = User(id=user_id, is_bot=False, first_name="Test")
+    callback = CallbackQuery(
+        id="1", from_user=user, chat_instance="1", message=message, data=action
+    )
+    return Update(update_id=1, callback_query=callback)
+
+
+def buttons(method: SendMessage | EditMessageText) -> dict[str, str]:
+    """Label to action of every inline button on an outgoing message."""
+    markup = method.reply_markup
+    if markup is None:
+        return {}
+    assert isinstance(markup, InlineKeyboardMarkup)
+    return {b.text: b.callback_data or "" for row in markup.inline_keyboard for b in row}
 
 
 def sent_texts(session: RecordingSession) -> list[tuple[int | str | None, str]]:

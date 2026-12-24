@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 HEADER = "▣ RANKRISE // SYSTEM"
+CHOOSE_REGION = "Your day runs on your local time. Select your region."
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,19 +21,19 @@ def welcome_new(name: str, build: BuildInfo) -> str:
         [
             HEADER,
             f"Signal acquired. Player registered: {name}.",
-            "Further instructions will follow.",
+            CHOOSE_REGION,
             "Send /delete at any time to erase your data.",
             build.line(),
         ]
     )
 
 
-def welcome_back(name: str, build: BuildInfo) -> str:
+def welcome_back(name: str, build: BuildInfo, *, timezone_confirmed: bool) -> str:
     return "\n".join(
         [
             HEADER,
             f"Signal reacquired. Welcome back, {name}.",
-            "Further instructions will follow.",
+            "Further instructions will follow." if timezone_confirmed else CHOOSE_REGION,
             build.line(),
         ]
     )
@@ -81,5 +82,26 @@ def deletion_unavailable() -> str:
             HEADER,
             "Deletion is unavailable right now. Nothing was erased.",
             "Contact the person who invited you.",
+        ]
+    )
+
+
+def choose_region(current_timezone: str | None) -> str:
+    lines = [HEADER, CHOOSE_REGION]
+    if current_timezone is not None:
+        lines.insert(1, f"Current timezone: {current_timezone}.")
+    return "\n".join(lines)
+
+
+def choose_city(region: str) -> str:
+    return "\n".join([HEADER, f"{region}. Select the city whose clock matches yours."])
+
+
+def timezone_set(city: str, local_time: datetime) -> str:
+    return "\n".join(
+        [
+            HEADER,
+            f"Timezone set: {city}. Local time {local_time:%H:%M}.",
+            "Send /timezone to change it.",
         ]
     )

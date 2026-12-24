@@ -1,6 +1,8 @@
 from typing import Protocol
 
+from rankrise.chat.application.timezone import region_buttons
 from rankrise.chat.domain import voice
+from rankrise.chat.domain.reply import Reply
 from rankrise.identity.api import PlatformAccount, RegistrationOutcome, RegistrationResult
 
 
@@ -19,14 +21,17 @@ class StartCommand:
 
     async def __call__(
         self, account: PlatformAccount, display_name: str, invite_code: str | None = None
-    ) -> str | None:
+    ) -> Reply | None:
         """The reply to send, or None to stay silent (not invited)."""
         result = await self._register(account, display_name, invite_code)
         if result.outcome is RegistrationOutcome.INVALID_INVITE:
-            return voice.invite_rejected()
+            return Reply(voice.invite_rejected())
         if result.player is None:
             return None
-        name = result.player.display_name
+        player = result.player
         if result.outcome is RegistrationOutcome.REGISTERED:
-            return voice.welcome_new(name, self._build)
-        return voice.welcome_back(name, self._build)
+            return Reply(voice.welcome_new(player.display_name, self._build), region_buttons())
+        text = voice.welcome_back(
+            player.display_name, self._build, timezone_confirmed=player.timezone_confirmed
+        )
+        return Reply(text, () if player.timezone_confirmed else region_buttons())

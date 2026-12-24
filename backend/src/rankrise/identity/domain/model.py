@@ -21,6 +21,7 @@ class Player:
     user_id: int
     display_name: str
     timezone: str
+    timezone_confirmed: bool = False  # False while it is still the default
 
 
 @dataclass(frozen=True, slots=True)

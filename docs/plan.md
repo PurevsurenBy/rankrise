@@ -85,6 +85,7 @@ Import rules, enforced by import-linter in CI:
 ### 2.3 Data model
 
 - `users` (M1b): one row per player (`id`, `display_name`, `timezone`, `created_at`).
+  `timezone_confirmed` (M2c) is false until the player picks a timezone.
 - `identities` (M1b): links a user to a platform account (`user_id`, `provider`,
   `external_id`, `created_at`), unique on `(provider, external_id)`.
 - `dev_clock` (M1c): a single-row table holding the fake clock's offset, used only
@@ -105,6 +106,9 @@ All domain code reads time through a `Clock` port. Production uses the system
 clock. Dev and tests use a fake clock that can be advanced, either directly in
 tests or with `rankrise dev advance-day`. A player's day runs from local midnight
 to local midnight in their timezone (`DEFAULT_TIMEZONE` until they set one).
+Players pick a city from buttons, after `/start` or with `/timezone`. Chat platforms
+do not share a player's timezone, and asking for their location would give us their
+exact position.
 
 ## 3. Product and game design
 
