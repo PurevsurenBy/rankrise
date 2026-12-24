@@ -7,14 +7,25 @@ from alembic import command
 from alembic.config import Config
 from procrastinate import App
 from pydantic import SecretStr
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from rankrise.chat.api import BuildInfo, InviteCommand, StartCommand, build_dispatcher, run_polling
+from rankrise.chat.api import (
+    BuildInfo,
+    DeleteCommand,
+    InviteCommand,
+    StartCommand,
+    build_dispatcher,
+    run_polling,
+)
 from rankrise.identity.api import (
     PlatformAccount,
     Provider,
     build_create_invite,
+    build_delete_player,
+    build_reapply_deletions,
     build_register_player,
+    load_tombstones,
 )
 from rankrise.platform import backup, db, dev_clock, heartbeat
 from rankrise.platform.clock import Clock, FakeClock, SystemClock
@@ -67,6 +78,12 @@ async def run_bot(settings: Settings) -> None:
         admins = admin_accounts(settings)
         register = build_register_player(session_factory, clock, settings.default_timezone, admins)
         create_invite = build_create_invite(session_factory, clock, admins)
+        salt = settings.deletion_hash_salt
+        if salt is None:
+            log.warning("deletion.unavailable", reason="DELETION_HASH_SALT is not set")
+        delete_player = build_delete_player(
+            session_factory, clock, salt.get_secret_value() if salt is not None else None
+        )
         before_update = None
         if isinstance(clock, FakeClock):
             fake = clock
@@ -78,7 +95,10 @@ async def run_bot(settings: Settings) -> None:
             before_update = refresh_dev_clock
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
         dispatcher = build_dispatcher(
-            StartCommand(register, build), InviteCommand(create_invite), before_update
+            StartCommand(register, build),
+            InviteCommand(create_invite),
+            DeleteCommand(delete_player),
+            before_update,
         )
         await run_polling(token.get_secret_value(), dispatcher)
     finally:
@@ -110,6 +130,33 @@ def migrations_config(database_url: str) -> Config:
 def run_migrations(settings: Settings) -> None:
     """Upgrade the database schema, Procrastinate's included, to the newest migration."""
     command.upgrade(migrations_config(settings.database_url), "head")
+
+
+async def reapply_deletions(settings: Settings, newer_database: str | None) -> int:
+    """After a restore, purge deleted players again and return how many were removed.
+
+    `newer_database` is the replaced database on the same server. Its tombstones cover
+    deletions made after the backup was taken.
+    """
+    salt = settings.deletion_hash_salt
+    if salt is None:
+        raise ConfigurationError("`rankrise reapply-deletions` needs DELETION_HASH_SALT")
+    newer = []
+    if newer_database is not None:
+        url = make_url(settings.database_url).set(database=newer_database)
+        old_engine = db.create_engine(url.render_as_string(hide_password=False))
+        try:
+            newer = await load_tombstones(db.create_session_factory(old_engine))
+        finally:
+            await old_engine.dispose()
+    engine = db.create_engine(settings.database_url)
+    try:
+        reapply = build_reapply_deletions(
+            db.create_session_factory(engine), salt.get_secret_value()
+        )
+        return await reapply(newer)
+    finally:
+        await engine.dispose()
 
 
 def back_up(settings: Settings) -> str:

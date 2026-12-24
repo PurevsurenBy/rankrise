@@ -39,6 +39,7 @@ that runs as different processes:
 | `rankrise bot` | Telegram bot, aiogram 3 long polling |
 | `rankrise worker` | Procrastinate worker: scheduled and background jobs |
 | `rankrise migrate` | Alembic upgrade to head, including Procrastinate's schema |
+| `rankrise reapply-deletions` | After restoring a backup, erases deleted players again |
 | `rankrise healthcheck` | Exits 0 only if the database answers |
 | `rankrise dev advance-day` | Moves the fake clock forward one day; `ENV=dev` only |
 
@@ -90,9 +91,12 @@ Import rules, enforced by import-linter in CI:
   when `ENV=dev` so that the bot and the worker see the same time.
 - `invites` (M2a): single-use codes (`code`, `created_at`, `expires_at`, `used_at`).
   They do not record who used them.
+- `deletion_tombstones` (M2b): `identity_hash` and `deleted_at` of deleted accounts.
+  `/delete` removes the `users` row, so every table with player data must cascade
+  from it; a test checks this.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
-Later milestones add `deletion_tombstones`, `processed_updates`, quests,
+Later milestones add `processed_updates`, quests,
 progress, XP ledger, titles and `ai_usage`.
 
 ### 2.4 Time
@@ -124,7 +128,7 @@ development they live in `backend/.env`, which is gitignored; only
 | `DATABASE_URL` | M1b | `postgresql+psycopg://...` |
 | `DEFAULT_TIMEZONE` | M1b | IANA timezone for new players. Default `UTC` |
 | `HC_PING_HEARTBEAT` | M1c | healthchecks.io URL pinged by the worker heartbeat; optional |
-| `DELETION_HASH_SALT` | M2 | Salt for hashing platform IDs in `deletion_tombstones` |
+| `DELETION_HASH_SALT` | M2b | Salt for hashing platform IDs in `deletion_tombstones`, 16 characters or more. Never change it. Without it `/delete` is unavailable |
 | `ANTHROPIC_API_KEY` | M5 | AI features; optional |
 | `AI_MONTHLY_BUDGET_USD` | M5 | Hard monthly spend cap |
 | `DISCORD_BOT_TOKEN` | M6 | Discord Gateway bot |

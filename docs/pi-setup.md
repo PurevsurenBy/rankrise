@@ -106,9 +106,9 @@ mkdir -p ~/rankrise && cd ~/rankrise
 curl -fsSLO https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/compose.yaml
 curl -fsSL -o .env https://raw.githubusercontent.com/PurevsurenBy/rankrise/master/deploy/.env.example
 chmod 600 .env
-openssl rand -hex 24      # copy this for POSTGRES_PASSWORD
-nano .env                 # fill in RANKRISE_TAG, POSTGRES_PASSWORD, TELEGRAM_BOT_TOKEN
-                          # and ADMIN_TELEGRAM_USER_ID
+openssl rand -hex 24      # run twice: for POSTGRES_PASSWORD and DELETION_HASH_SALT
+nano .env                 # fill in RANKRISE_TAG, POSTGRES_PASSWORD, DELETION_HASH_SALT,
+                          # TELEGRAM_BOT_TOKEN and ADMIN_TELEGRAM_USER_ID
 docker compose pull
 docker compose up -d      # Postgres, then migrate (runs once and exits), then bot and worker
 docker compose logs -f    # look for "migrate.done" and "telegram.polling"; Ctrl+C stops following
@@ -231,7 +231,10 @@ docker compose stop bot worker
 docker compose exec postgres psql -U rankrise -d postgres -c "alter database rankrise rename to rankrise_old"
 docker compose exec postgres createdb -U rankrise rankrise
 docker compose exec -T postgres pg_restore -U rankrise -d rankrise --exit-on-error < restore.dump
-docker compose up -d      # migrate brings an older dump up to date
+docker compose run --rm migrate      # brings an older dump up to date
+# Erase again every player who used /delete, before the bot starts
+docker compose run --rm worker reapply-deletions --newer-database rankrise_old
+docker compose up -d
 rm deploy.paused
 ```
 
@@ -246,7 +249,8 @@ manager, and update it whenever you change a setting.
 2. In section 4, create the folder, `compose.yaml` and `.env`, with the newest
    release as `RANKRISE_TAG`, but do not run `docker compose up -d` yet. Without
    a copy of `.env`, choose a new `POSTGRES_PASSWORD`, get the bot token from
-   @BotFather and create a new R2 token.
+   @BotFather and create a new R2 token. `DELETION_HASH_SALT` cannot be replaced:
+   without it, past deletions cannot be applied again.
 3. Copy the newest dump to `~/rankrise/restore.dump`. Restore it before the
    first full start, because `migrate` would create the same tables:
 
@@ -254,13 +258,16 @@ manager, and update it whenever you change a setting.
 cd ~/rankrise
 docker compose up -d --wait postgres
 docker compose exec -T postgres pg_restore -U rankrise -d rankrise --exit-on-error < restore.dump
+docker compose run --rm migrate
+docker compose run --rm worker reapply-deletions
 docker compose up -d
 ```
 
 4. Send `/start`: "Welcome back" means your data is there. Then remove
    `restore.dump` and set up automatic deploys again (section 5).
 
-Changes made after the last nightly backup are lost.
+Changes made after the last nightly backup are lost. That includes deletions, so a
+player who used `/delete` after it is back and has to delete again.
 
 ## Upgrading from a bot-only install
 
