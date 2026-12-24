@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/PurevsurenBy/rankrise/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* **platform:** back up the database to R2 nightly ([#14](https://github.com/PurevsurenBy/rankrise/issues/14)) ([a4c005f](https://github.com/PurevsurenBy/rankrise/commit/a4c005fa71f1c4bbd91fb2bd7d6c55c3ba5f2cc0))
+
 ## [0.3.0](https://github.com/PurevsurenBy/rankrise/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 
