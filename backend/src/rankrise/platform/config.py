@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     admin_telegram_user_id: int | None = None
     hc_ping_heartbeat: HttpUrl | None = None
+    hc_ping_backup: HttpUrl | None = None
+    r2_account_id: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket: str | None = None
     app_version: str = Field(default_factory=package_version)
     git_commit: str = "unknown"
 

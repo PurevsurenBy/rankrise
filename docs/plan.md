@@ -125,8 +125,8 @@ development they live in `backend/.env`, which is gitignored; only
 | `ANTHROPIC_API_KEY` | M5 | AI features; optional |
 | `AI_MONTHLY_BUDGET_USD` | M5 | Hard monthly spend cap |
 | `DISCORD_BOT_TOKEN` | M6 | Discord Gateway bot |
-| `HC_PING_BACKUP` | Ops | healthchecks.io URL pinged after a successful backup |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Ops | Backup target |
+| `HC_PING_BACKUP` | Ops | healthchecks.io URL pinged after a successful backup; optional |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Ops | Backup target; optional, but set all four or none |
 
 ## 5. Operations
 
@@ -148,8 +148,10 @@ development they live in `backend/.env`, which is gitignored; only
   works with the current schema (migrations are not undone).
 - **Monitoring**: healthchecks.io. The worker pings `HC_PING_HEARTBEAT` every
   5 minutes; backups ping `HC_PING_BACKUP`.
-- **Backups**: a nightly `pg_dump` uploaded to Cloudflare R2. An R2 lifecycle rule
-  deletes objects older than 12 months.
+- **Backups**: the worker uploads a `pg_dump` to Cloudflare R2 every night at
+  03:00 UTC, with two retries; `rankrise backup` does it on demand. Without the
+  `R2_*` settings backups are skipped. An R2 lifecycle rule deletes objects
+  within 12 months. Setup and restore steps are in [`pi-setup.md`](pi-setup.md).
 - **Retention**: see [`data-retention.md`](data-retention.md).
 
 ## 6. Engineering conventions
@@ -222,6 +224,10 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   Deploying releases only, not every merge, keeps shipping a deliberate step.
   Cost: up to 30 minutes of delay (`sudo systemctl start rankrise-deploy` skips
   it), and the script is checked by shellcheck and tried by hand, not by pytest.
+- **R2 uploads with the standard library.** `platform/object_storage.py` signs a
+  single `PUT` itself. Rejected boto3: a large, untyped dependency for one
+  request. Cost: about 40 lines of signing code, tested against AWS's published
+  example. Reconsider if we need listing, multipart uploads or downloads.
 - **Conventional Commits, release-please, Renovate.** Rejected manual tags with
   Dependabot, and no release process: squash-merged PR titles become the
   changelog, release-please bumps the version, and Renovate batches updates

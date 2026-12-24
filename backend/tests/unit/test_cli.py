@@ -9,7 +9,7 @@ from rankrise.platform.config import Settings, get_settings
 
 def test_parser_knows_every_command() -> None:
     parser = cli.build_parser()
-    for name in ("bot", "worker", "migrate", "healthcheck"):
+    for name in ("bot", "worker", "migrate", "backup", "healthcheck"):
         args = parser.parse_args([name])
         assert args.command == name
         assert args.handler is cli.COMMANDS[name][0]

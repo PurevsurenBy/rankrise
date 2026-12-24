@@ -1,3 +1,5 @@
+from rankrise import bootstrap
+from rankrise.platform.config import get_settings
 from rankrise.platform.jobs import create_job_app, libpq_conninfo
 
 
@@ -16,3 +18,9 @@ def test_each_job_app_registers_tasks_under_their_namespace() -> None:
             "postgresql+psycopg://u:p@localhost/x", {"platform": heartbeat.build_blueprint()}
         )
         assert "platform:heartbeat" in app.tasks
+
+
+def test_the_worker_schedules_the_heartbeat_and_the_nightly_backup() -> None:
+    app = bootstrap.job_app(get_settings())
+    schedule = {task.task.name: task.cron for task in app.periodic_registry.periodic_tasks.values()}
+    assert schedule == {"platform:heartbeat": "*/5 * * * *", "backup:nightly": "0 3 * * *"}

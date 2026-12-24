@@ -181,6 +181,87 @@ docker compose pull && docker compose up -d
 A rollback does not undo migrations, so only roll back to a version that works
 with the newer schema. Remove `deploy.paused` to go back to the newest release.
 
+## 6. Backups
+
+Every night at 03:00 UTC the worker uploads a `pg_dump` of the database to a
+private Cloudflare R2 bucket. Backups stay off until the `R2_*` settings are filled in.
+
+1. In the Cloudflare dashboard, enable R2 and create a bucket, e.g.
+   `rankrise-backups`. Leave the jurisdiction on its default and public access off.
+2. In the bucket's settings, add an object lifecycle rule that deletes objects
+   360 days after upload. [`data-retention.md`](data-retention.md) promises that
+   backups are gone within 12 months.
+3. Create an R2 API token with **Object Read & Write**, limited to this bucket.
+   Copy the access key ID and the secret; the secret is shown once.
+4. In healthchecks.io, create a check with period 1 day and grace 1 hour.
+5. Add the settings and run a first backup:
+
+```bash
+cd ~/rankrise
+nano .env                 # R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+                          # R2_BUCKET and HC_PING_BACKUP
+docker compose up -d
+docker compose exec worker rankrise backup    # "backup.done" with the file name
+```
+
+### Restore
+
+Download a dump from the bucket (`prod/rankrise-<time>.dump`) in the Cloudflare
+dashboard and copy it to the Pi as `~/rankrise/restore.dump`.
+
+Try a restore after setting up backups, and now and then after that. This one
+uses a separate database and does not touch the live one:
+
+```bash
+cd ~/rankrise
+docker compose exec postgres createdb -U rankrise rankrise_drill
+docker compose exec -T postgres pg_restore -U rankrise -d rankrise_drill --exit-on-error < restore.dump
+docker compose exec postgres psql -U rankrise -d rankrise_drill -c "select id, display_name, created_at from users"
+docker compose exec postgres dropdb -U rankrise rankrise_drill
+rm restore.dump
+```
+
+To replace the live database, keep the old one under another name until the bot
+works again:
+
+```bash
+cd ~/rankrise
+touch deploy.paused
+docker compose stop bot worker
+docker compose exec postgres psql -U rankrise -d postgres -c "alter database rankrise rename to rankrise_old"
+docker compose exec postgres createdb -U rankrise rankrise
+docker compose exec -T postgres pg_restore -U rankrise -d rankrise --exit-on-error < restore.dump
+docker compose up -d      # migrate brings an older dump up to date
+rm deploy.paused
+```
+
+Once all is well: `docker compose exec postgres dropdb -U rankrise rankrise_old`.
+
+### Replace a dead Pi or SD card
+
+The dump holds only the database. Keep a copy of the Pi's `.env` in a password
+manager, and update it whenever you change a setting.
+
+1. Set up the new card or Pi with sections 1 to 3.
+2. In section 4, create the folder, `compose.yaml` and `.env`, with the newest
+   release as `RANKRISE_TAG`, but do not run `docker compose up -d` yet. Without
+   a copy of `.env`, choose a new `POSTGRES_PASSWORD`, get the bot token from
+   @BotFather and create a new R2 token.
+3. Copy the newest dump to `~/rankrise/restore.dump`. Restore it before the
+   first full start, because `migrate` would create the same tables:
+
+```bash
+cd ~/rankrise
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U rankrise -d rankrise --exit-on-error < restore.dump
+docker compose up -d
+```
+
+4. Send `/start`: "Welcome back" means your data is there. Then remove
+   `restore.dump` and set up automatic deploys again (section 5).
+
+Changes made after the last nightly backup are lost.
+
 ## Upgrading from a bot-only install
 
 Versions up to 0.1.0 ran only the bot. To move to a version with the database:
@@ -203,4 +284,5 @@ docker compose pull && docker compose up -d
 | Restart | `docker compose restart` |
 | Stop | `docker compose down` |
 | Memory and CPU of every app | `docker stats --no-stream` |
+| Back up now | `docker compose exec worker rankrise backup` |
 | Database shell | `docker compose exec postgres psql -U rankrise` |

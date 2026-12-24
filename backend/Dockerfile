@@ -33,6 +33,15 @@ LABEL org.opencontainers.image.source="https://github.com/PurevsurenBy/rankrise"
       org.opencontainers.image.version=$APP_VERSION \
       org.opencontainers.image.revision=$GIT_COMMIT
 
+# pg_dump for `rankrise backup`. It must not be older than the Postgres server (see
+# deploy/compose.yaml). Debian's own package is, so this one is from PostgreSQL's repository.
+ADD --chmod=644 https://www.postgresql.org/media/keys/ACCC4CF8.asc /usr/share/keyrings/pgdg.asc
+RUN echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install --yes --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system --uid 10001 --no-create-home rankrise
 COPY --from=build /app/.venv /app/.venv
 USER rankrise

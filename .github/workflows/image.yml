@@ -70,7 +70,9 @@ jobs:
           load: true
           tags: rankrise:smoke
       - name: Smoke test
-        run: docker run --rm rankrise:smoke --help
+        run: |
+          docker run --rm rankrise:smoke --help
+          docker run --rm --entrypoint pg_dump rankrise:smoke --version
       - name: Record digest
         if: env.PUSH == 'true'
         env:

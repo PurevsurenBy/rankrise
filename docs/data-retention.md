@@ -45,6 +45,6 @@ deletions made after the backup was taken are not lost.
 ## Status
 
 `deletion_tombstones`, `/delete` and `rankrise reapply-deletions` are built in
-**M2**. `processed_updates` arrives in M2, `ai_usage` in M5 and backups in the
-Ops milestone. This document describes the target behaviour so that each piece
+**M2**. `processed_updates` arrives in M2 and `ai_usage` in M5. Backups run once
+R2 is configured. This document describes the target behaviour so that each piece
 is built to match it.

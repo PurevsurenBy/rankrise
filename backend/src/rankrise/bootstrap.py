@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rankrise.chat.api import BuildInfo, StartCommand, build_dispatcher, run_polling
 from rankrise.identity.api import PlatformAccount, Provider, build_register_player
-from rankrise.platform import db, dev_clock, heartbeat
+from rankrise.platform import backup, db, dev_clock, heartbeat
 from rankrise.platform.clock import Clock, FakeClock, SystemClock
 from rankrise.platform.config import Settings
 from rankrise.platform.jobs import create_job_app
@@ -81,7 +81,10 @@ async def run_bot(settings: Settings) -> None:
 
 
 def job_app(settings: Settings) -> App:
-    return create_job_app(settings.database_url, {"platform": heartbeat.build_blueprint()})
+    return create_job_app(
+        settings.database_url,
+        {"platform": heartbeat.build_blueprint(), "backup": backup.build_blueprint()},
+    )
 
 
 async def run_worker(settings: Settings) -> None:
@@ -102,6 +105,13 @@ def migrations_config(database_url: str) -> Config:
 def run_migrations(settings: Settings) -> None:
     """Upgrade the database schema, Procrastinate's included, to the newest migration."""
     command.upgrade(migrations_config(settings.database_url), "head")
+
+
+def back_up(settings: Settings) -> str:
+    """Back up the database now and return the key of the uploaded dump."""
+    if missing := backup.missing_settings(settings):
+        raise ConfigurationError(f"`rankrise backup` needs {', '.join(missing)}")
+    return backup.back_up(settings)
 
 
 async def healthcheck(settings: Settings) -> None:
