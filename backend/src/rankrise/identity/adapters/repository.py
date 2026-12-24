@@ -9,7 +9,12 @@ from rankrise.identity.domain.model import Invite, PlatformAccount, Player
 
 
 def _to_player(row: UserRow) -> Player:
-    return Player(user_id=row.id, display_name=row.display_name, timezone=row.timezone)
+    return Player(
+        user_id=row.id,
+        display_name=row.display_name,
+        timezone=row.timezone,
+        timezone_confirmed=row.timezone_confirmed,
+    )
 
 
 async def _insert_player(
@@ -88,6 +93,20 @@ class SqlPlayerRepository:
             pass  # already registered; the rollback leaves the invite unused
         # Either the code is no good, or a concurrent /start registered this account first.
         return await self.find_by_account(account)
+
+    async def set_timezone(self, account: PlatformAccount, timezone: str) -> Player | None:
+        async with self._session_factory() as session, session.begin():
+            row = await session.scalar(
+                update(UserRow)
+                .where(
+                    UserRow.id == IdentityRow.user_id,
+                    IdentityRow.provider == account.provider.value,
+                    IdentityRow.external_id == account.external_id,
+                )
+                .values(timezone=timezone, timezone_confirmed=True)
+                .returning(UserRow)
+            )
+            return _to_player(row) if row is not None else None
 
 
 class SqlInviteRepository:

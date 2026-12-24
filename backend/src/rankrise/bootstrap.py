@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rankrise.chat.api import (
     BuildInfo,
+    Commands,
     DeleteCommand,
     InviteCommand,
     StartCommand,
+    TimezoneMenu,
     build_dispatcher,
     run_polling,
 )
@@ -23,6 +25,7 @@ from rankrise.identity.api import (
     Provider,
     build_create_invite,
     build_delete_player,
+    build_player_settings,
     build_reapply_deletions,
     build_register_player,
     load_tombstones,
@@ -94,12 +97,13 @@ async def run_bot(settings: Settings) -> None:
 
             before_update = refresh_dev_clock
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
-        dispatcher = build_dispatcher(
-            StartCommand(register, build),
-            InviteCommand(create_invite),
-            DeleteCommand(delete_player),
-            before_update,
+        commands = Commands(
+            start=StartCommand(register, build),
+            invite=InviteCommand(create_invite),
+            delete=DeleteCommand(delete_player),
+            timezone=TimezoneMenu(build_player_settings(session_factory), clock),
         )
+        dispatcher = build_dispatcher(commands, before_update)
         await run_polling(token.get_secret_value(), dispatcher)
     finally:
         await engine.dispose()

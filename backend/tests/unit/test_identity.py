@@ -39,6 +39,9 @@ class InMemoryPlayers:
             return None
         return await self.create(account, display_name, timezone, now)
 
+    async def set_timezone(self, account: PlatformAccount, timezone: str) -> Player | None:
+        raise NotImplementedError
+
 
 class InMemoryInvites:
     def __init__(self) -> None:

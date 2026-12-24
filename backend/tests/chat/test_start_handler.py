@@ -1,17 +1,22 @@
-"""/start, /invite and /delete through the real dispatcher, outbound calls captured."""
+"""Commands through the real dispatcher, outbound calls captured."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 from aiogram import Bot, Dispatcher
-from aiogram.methods import GetMe
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.methods import AnswerCallbackQuery, EditMessageText, GetMe, SendMessage
+from aiogram.types import Message
 
 from rankrise.chat.adapters.telegram.bot import BeforeUpdate
 from rankrise.chat.api import (
     BuildInfo,
+    Commands,
     DeleteCommand,
     InviteCommand,
     StartCommand,
+    TimezoneMenu,
     build_dispatcher,
     run_polling,
 )
@@ -24,8 +29,16 @@ from rankrise.identity.api import (
     RegistrationOutcome,
     RegistrationResult,
 )
-from tests.telegram_fakes import RecordingSession, sent_texts, text_update
+from rankrise.platform.clock import FakeClock
+from tests.telegram_fakes import (
+    RecordingSession,
+    button_update,
+    buttons,
+    sent_texts,
+    text_update,
+)
 
+NOW = datetime(2026, 12, 25, 12, 5, tzinfo=UTC)
 ADMIN_ID = 1001
 STRANGER_ID = 2002
 ADMIN = PlatformAccount(Provider.TELEGRAM, str(ADMIN_ID))
@@ -60,6 +73,23 @@ async def fake_create_invite(account: PlatformAccount) -> Invite | None:
     return Invite("abc_-123", datetime(2026, 12, 31, 9, 30, tzinfo=UTC))
 
 
+class FakeSettings:
+    """Changes the players FakeRegister knows."""
+
+    def __init__(self, register: FakeRegister) -> None:
+        self._players = register.players
+
+    async def find(self, account: PlatformAccount) -> Player | None:
+        return self._players.get(account)
+
+    async def set_timezone(self, account: PlatformAccount, timezone: str) -> Player | None:
+        player = self._players.get(account)
+        if player is not None:
+            player = replace(player, timezone=timezone, timezone_confirmed=True)
+            self._players[account] = player
+        return player
+
+
 class FakeDelete:
     """Knows one player, the admin."""
 
@@ -83,12 +113,13 @@ def make_dispatcher(
     before_update: BeforeUpdate | None = None,
     delete: FakeDelete | None = None,
 ) -> Dispatcher:
-    return build_dispatcher(
-        StartCommand(register, BUILD),
-        InviteCommand(fake_create_invite),
-        DeleteCommand(delete or FakeDelete()),
-        before_update,
+    commands = Commands(
+        start=StartCommand(register, BUILD),
+        invite=InviteCommand(fake_create_invite),
+        delete=DeleteCommand(delete or FakeDelete()),
+        timezone=TimezoneMenu(FakeSettings(register), FakeClock(NOW)),
     )
+    return build_dispatcher(commands, before_update)
 
 
 async def test_admin_start_registers_and_greets_with_build(
@@ -238,3 +269,76 @@ async def test_delete_says_when_it_is_unavailable(bot: Bot, session: RecordingSe
     dispatcher = make_dispatcher(FakeRegister(), delete=FakeDelete(available=False))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete confirm"))
     assert "Nothing was erased." in sent_texts(session)[-1][1]
+
+
+async def test_timezone_is_chosen_with_buttons_right_after_start(
+    bot: Bot, session: RecordingSession
+) -> None:
+    register = FakeRegister()
+    dispatcher = make_dispatcher(register)
+
+    async def press(label: str) -> EditMessageText:
+        """Tap a button on the latest message, and return what the message becomes."""
+        shown = [m for m in session.requests if isinstance(m, SendMessage | EditMessageText)][-1]
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(shown)[label]))
+        edited, answered = session.requests[-2:]
+        assert isinstance(edited, EditMessageText)
+        assert isinstance(answered, AnswerCallbackQuery)
+        return edited
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Berlin · 13:05" in buttons(await press("Europe"))
+    assert "Asia" in buttons(await press("« Regions"))
+    await press("Asia")
+    done = await press("Ulaanbaatar · 20:05")
+
+    assert "Timezone set: Ulaanbaatar. Local time 20:05." in (done.text or "")
+    assert buttons(done) == {}
+    assert register.players[ADMIN].timezone == "Asia/Ulaanbaatar"
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    welcome = session.requests[-1]
+    assert isinstance(welcome, SendMessage)
+    assert buttons(welcome) == {}
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/timezone"))
+    assert "Current timezone: Asia/Ulaanbaatar." in sent_texts(session)[-1][1]
+
+
+async def test_timezone_is_silent_for_strangers_and_unknown_choices(
+    bot: Bot, session: RecordingSession
+) -> None:
+    register = FakeRegister()
+    dispatcher = make_dispatcher(register)
+    await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/timezone"))
+    for action in ("tz:regions", "tz:region:Europe", "tz:set:Europe/Berlin"):
+        await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    for action in ("tz:region:Atlantis", "tz:set:Europe/Atlantis"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+
+    assert not register.players[ADMIN].timezone_confirmed
+    assert [type(m) for m in session.requests].count(AnswerCallbackQuery) == 5
+    assert not [m for m in session.requests if isinstance(m, EditMessageText)]
+    assert [chat_id for chat_id, _ in sent_texts(session)] == [ADMIN_ID]
+
+
+@pytest.mark.parametrize(
+    ("error", "raised"), [("Bad Request: message is not modified", False), ("Bad Request", True)]
+)
+async def test_double_taps_are_harmless(
+    bot: Bot, session: RecordingSession, monkeypatch: pytest.MonkeyPatch, error: str, raised: bool
+) -> None:
+    dispatcher = make_dispatcher(FakeRegister())
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+
+    async def refuse(self: Message, text: str, **_: object) -> None:
+        raise TelegramBadRequest(EditMessageText(text=text), error)
+
+    monkeypatch.setattr(Message, "edit_text", refuse)
+    update = button_update(ADMIN_ID, "tz:region:Europe")
+    if raised:
+        with pytest.raises(TelegramBadRequest):
+            await dispatcher.feed_update(bot, update)
+    else:
+        await dispatcher.feed_update(bot, update)
+        assert isinstance(session.requests[-1], AnswerCallbackQuery)
