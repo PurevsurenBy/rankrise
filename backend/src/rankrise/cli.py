@@ -33,6 +33,17 @@ def migrate(settings: Settings, _: argparse.Namespace) -> int:
     return 0
 
 
+def backup(settings: Settings, _: argparse.Namespace) -> int:
+    try:
+        bootstrap.back_up(settings)
+    except bootstrap.ConfigurationError:
+        raise
+    except Exception as exc:
+        log.error("backup.failed", error=str(exc))
+        return 1
+    return 0
+
+
 def healthcheck(settings: Settings, _: argparse.Namespace) -> int:
     try:
         asyncio.run(bootstrap.healthcheck(settings))
@@ -52,6 +63,7 @@ COMMANDS: dict[str, tuple[Handler, str]] = {
     "bot": (bot, "run the Telegram bot (long polling)"),
     "worker": (worker, "run background and periodic jobs"),
     "migrate": (migrate, "upgrade the database schema"),
+    "backup": (backup, "upload a database backup to R2 now"),
     "healthcheck": (healthcheck, "exit 0 only if the database answers"),
 }
 
