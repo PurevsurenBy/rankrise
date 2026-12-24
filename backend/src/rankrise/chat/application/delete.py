@@ -1,7 +1,7 @@
 from typing import Protocol
 
 from rankrise.chat.domain import voice
-from rankrise.identity.api import DeletionOutcome, PlatformAccount
+from rankrise.identity.api import CONFIRMATION_WINDOW, DeletionOutcome, PlatformAccount
 
 CONFIRMATION = "confirm"
 
@@ -11,7 +11,7 @@ class DeletePlayerPort(Protocol):
 
 
 class DeleteCommand:
-    """/delete on any platform: explain, then erase the player on `/delete confirm`."""
+    """/delete on any platform: explain, then erase the player on a prompt `/delete confirm`."""
 
     def __init__(self, delete_player: DeletePlayerPort) -> None:
         self._delete_player = delete_player
@@ -21,7 +21,7 @@ class DeleteCommand:
         confirmed = argument is not None and argument.strip().lower() == CONFIRMATION
         match await self._delete_player(account, confirmed=confirmed):
             case DeletionOutcome.NEEDS_CONFIRMATION:
-                return voice.deletion_warning(f"/delete {CONFIRMATION}")
+                return voice.deletion_warning(f"/delete {CONFIRMATION}", CONFIRMATION_WINDOW)
             case DeletionOutcome.DELETED:
                 return voice.deletion_done()
             case DeletionOutcome.UNAVAILABLE:

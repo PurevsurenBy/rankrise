@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rankrise.identity.adapters.deletion import SqlDeletionRepository
 from rankrise.identity.adapters.repository import SqlInviteRepository, SqlPlayerRepository
 from rankrise.identity.application.delete import (
+    CONFIRMATION_WINDOW,
     DeletePlayer,
     DeletionOutcome,
     ReapplyDeletions,
@@ -26,6 +27,7 @@ from rankrise.identity.domain.model import (
 from rankrise.platform.clock import Clock
 
 __all__ = [
+    "CONFIRMATION_WINDOW",
     "DeletionOutcome",
     "Invite",
     "PlatformAccount",

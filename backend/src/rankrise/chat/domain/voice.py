@@ -1,7 +1,7 @@
 """The System voice: short, structured, impersonal. Original wording."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 HEADER = "▣ RANKRISE // SYSTEM"
 
@@ -59,13 +59,14 @@ def invite_rejected() -> str:
     )
 
 
-def deletion_warning(command: str) -> str:
+def deletion_warning(command: str, window: timedelta) -> str:
+    minutes = int(window.total_seconds() // 60)
     return "\n".join(
         [
             HEADER,
             "Deletion requested. All your data will be erased. This cannot be undone.",
             "Backup copies expire within 12 months.",
-            f'To proceed, send: "{command}"',
+            f'To proceed, send within {minutes} minutes: "{command}"',
         ]
     )
 

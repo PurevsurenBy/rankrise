@@ -215,7 +215,7 @@ async def test_delete_asks_first_and_erases_on_confirm(bot: Bot, session: Record
 
     for text in ("/delete", "/delete yes"):
         await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", text))
-        assert 'To proceed, send: "/delete confirm"' in sent_texts(session)[-1][1]
+        assert 'To proceed, send within 10 minutes: "/delete confirm"' in sent_texts(session)[-1][1]
     assert delete.deleted == []
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete Confirm"))
