@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 # Import every module that defines tables so autogenerate sees them.
 import rankrise.identity.adapters.orm
-import rankrise.platform.dev_clock  # noqa: F401
+import rankrise.platform.dev_clock
+import rankrise.quests.adapters.orm  # noqa: F401
 from rankrise.platform.config import get_settings
 from rankrise.platform.db import Base
 

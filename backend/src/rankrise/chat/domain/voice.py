@@ -1,10 +1,13 @@
 """The System voice: short, structured, impersonal. Original wording."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 HEADER = "▣ RANKRISE // SYSTEM"
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
+STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
+ONBOARDED = "Send /quest to see your Daily Quest."
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,24 +19,24 @@ class BuildInfo:
         return f"build {self.version} ({self.commit[:7]})"
 
 
-def welcome_new(name: str, build: BuildInfo) -> str:
+def welcome_new(name: str, build: BuildInfo, next_step: str) -> str:
     return "\n".join(
         [
             HEADER,
             f"Signal acquired. Player registered: {name}.",
-            CHOOSE_REGION,
+            next_step,
             "Send /delete at any time to erase your data.",
             build.line(),
         ]
     )
 
 
-def welcome_back(name: str, build: BuildInfo, *, timezone_confirmed: bool) -> str:
+def welcome_back(name: str, build: BuildInfo, next_step: str) -> str:
     return "\n".join(
         [
             HEADER,
             f"Signal reacquired. Welcome back, {name}.",
-            "Further instructions will follow." if timezone_confirmed else CHOOSE_REGION,
+            next_step,
             build.line(),
         ]
     )
@@ -97,11 +100,26 @@ def choose_city(region: str) -> str:
     return "\n".join([HEADER, f"{region}. Select the city whose clock matches yours."])
 
 
-def timezone_set(city: str, local_time: datetime) -> str:
+def timezone_set(
+    city: str, local_time: datetime, next_step: str = "Send /timezone to change it."
+) -> str:
     return "\n".join(
         [
             HEADER,
             f"Timezone set: {city}. Local time {local_time:%H:%M}.",
-            "Send /timezone to change it.",
+            next_step,
         ]
     )
+
+
+def state_limits(excluded: int, allowed: int) -> str:
+    return "\n".join([HEADER, STATE_LIMITS, f"Marked: {excluded} of up to {allowed}."])
+
+
+def quest_assigned(goals: Sequence[str], *, physical: bool) -> str:
+    lines = [HEADER, "Daily Quest assigned.", *(f"▢ {goal}" for goal in goals)]
+    if physical:
+        lines.append("Stop any exercise that hurts.")
+    lines.append("New tasks every Monday. Send /limits if you cannot do one.")
+    lines.append("Progress is not recorded yet.")
+    return "\n".join(lines)

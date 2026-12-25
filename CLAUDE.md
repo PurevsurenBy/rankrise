@@ -36,7 +36,7 @@ Configuration comes from environment variables (`backend/.env` locally; see
 
 - Five bounded contexts, `identity`, `game`, `quests`, `ai` and `chat`, plus
   `platform`, all under `backend/src/rankrise/`. Create a context when its first
-  feature needs it; today `identity`, `chat` and `platform` exist.
+  feature needs it; today `identity`, `quests`, `chat` and `platform` exist.
 - Each context has `domain/`, `application/`, `adapters/` and `api.py`.
 - Other contexts import a context **only** through its `api.py`.
 - `domain/` never imports aiogram, discord.py, SQLAlchemy or `rankrise.platform.db`.

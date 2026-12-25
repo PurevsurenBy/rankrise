@@ -6,9 +6,10 @@ import structlog
 from aiogram import BaseMiddleware, Bot, Dispatcher
 from aiogram.types import TelegramObject
 
-from rankrise.chat.adapters.telegram.handlers import delete, invite, start, timezone
+from rankrise.chat.adapters.telegram.handlers import delete, invite, quest, start, timezone
 from rankrise.chat.application.delete import DeleteCommand
 from rankrise.chat.application.invite import InviteCommand
+from rankrise.chat.application.quest import QuestMenu
 from rankrise.chat.application.start import StartCommand
 from rankrise.chat.application.timezone import TimezoneMenu
 
@@ -35,6 +36,7 @@ class Commands:
     invite: InviteCommand
     delete: DeleteCommand
     timezone: TimezoneMenu
+    quest: QuestMenu
 
 
 def build_dispatcher(commands: Commands, before_update: BeforeUpdate | None = None) -> Dispatcher:
@@ -44,12 +46,14 @@ def build_dispatcher(commands: Commands, before_update: BeforeUpdate | None = No
         invite_command=commands.invite,
         delete_command=commands.delete,
         timezone_menu=commands.timezone,
+        quest_menu=commands.quest,
     )
     dispatcher.include_routers(
         start.build_router(),
         invite.build_router(),
         delete.build_router(),
         timezone.build_router(),
+        quest.build_router(),
     )
     if before_update is not None:
         dispatcher.update.outer_middleware(BeforeUpdateMiddleware(before_update))

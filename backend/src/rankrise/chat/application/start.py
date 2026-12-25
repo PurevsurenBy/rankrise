@@ -1,9 +1,15 @@
 from typing import Protocol
 
+from rankrise.chat.application.quest import QuestMenu, limit_buttons
 from rankrise.chat.application.timezone import region_buttons
 from rankrise.chat.domain import voice
-from rankrise.chat.domain.reply import Reply
-from rankrise.identity.api import PlatformAccount, RegistrationOutcome, RegistrationResult
+from rankrise.chat.domain.reply import Reply, Rows
+from rankrise.identity.api import (
+    PlatformAccount,
+    Player,
+    RegistrationOutcome,
+    RegistrationResult,
+)
 
 
 class RegisterPlayerPort(Protocol):
@@ -15,8 +21,11 @@ class RegisterPlayerPort(Protocol):
 class StartCommand:
     """/start on any platform: register the player if allowed and greet them."""
 
-    def __init__(self, register: RegisterPlayerPort, build: voice.BuildInfo) -> None:
+    def __init__(
+        self, register: RegisterPlayerPort, quest: QuestMenu, build: voice.BuildInfo
+    ) -> None:
         self._register = register
+        self._quest = quest
         self._build = build
 
     async def __call__(
@@ -28,10 +37,16 @@ class StartCommand:
             return Reply(voice.invite_rejected())
         if result.player is None:
             return None
-        player = result.player
+        name = result.player.display_name
+        next_step, rows = await self._next_step(result.player)
         if result.outcome is RegistrationOutcome.REGISTERED:
-            return Reply(voice.welcome_new(player.display_name, self._build), region_buttons())
-        text = voice.welcome_back(
-            player.display_name, self._build, timezone_confirmed=player.timezone_confirmed
-        )
-        return Reply(text, () if player.timezone_confirmed else region_buttons())
+            return Reply(voice.welcome_new(name, self._build, next_step), rows)
+        return Reply(voice.welcome_back(name, self._build, next_step), rows)
+
+    async def _next_step(self, player: Player) -> tuple[str, Rows]:
+        """The first part of onboarding still to do."""
+        if not player.timezone_confirmed:
+            return voice.CHOOSE_REGION, region_buttons()
+        if not await self._quest.is_ready(player):
+            return voice.STATE_LIMITS, limit_buttons()
+        return voice.ONBOARDED, ()

@@ -114,8 +114,10 @@ async def test_reapply_erases_restored_players_but_not_new_ones(sessions: Sessio
     assert latest[IdentityHasher(SALT)(returned)] == NOW + 3 * day
 
 
-def test_every_table_about_a_player_cascades_from_users() -> None:
+def test_every_table_about_a_player_cascades_from_users(database_url: str) -> None:
     """/delete removes the `users` row; anything that does not cascade would be left behind."""
+    # Migrating the test database imported every module that defines tables.
+    assert "task_exclusions" in Base.metadata.tables
     keys = [key for table in Base.metadata.tables.values() for key in table.foreign_keys]
     assert keys
     assert [key for key in keys if key.ondelete != "CASCADE"] == []
