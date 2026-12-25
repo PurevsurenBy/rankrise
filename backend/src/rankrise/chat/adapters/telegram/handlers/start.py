@@ -2,7 +2,7 @@ from aiogram import Router
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import Message
 
-from rankrise.chat.adapters.telegram.keyboard import inline_keyboard
+from rankrise.chat.adapters.telegram import replies
 from rankrise.chat.application.start import StartCommand
 from rankrise.identity.api import PlatformAccount, Provider
 
@@ -14,9 +14,7 @@ async def on_start(message: Message, command: CommandObject, start_command: Star
     account = PlatformAccount(Provider.TELEGRAM, str(sender.id))
     display_name = sender.first_name or sender.username or "Player"
     # Opening an invite link sends `/start <code>`.
-    reply = await start_command(account, display_name, command.args or None)
-    if reply is not None:  # strangers without an invite get no reply
-        await message.answer(reply.text, reply_markup=inline_keyboard(reply))
+    await replies.send(message, await start_command(account, display_name, command.args or None))
 
 
 def build_router() -> Router:

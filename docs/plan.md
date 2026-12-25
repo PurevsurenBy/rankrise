@@ -9,7 +9,7 @@ decision. When an architectural decision changes, update its entry in
 
 Rankrise is an invite-only chat bot that turns daily habits into an RPG.
 
-- Each player has a **Daily Quest** of four habit tasks they picked at onboarding.
+- Each player has a **Daily Quest** of four habit tasks that the System assigns.
 - Completing tasks earns **XP**, which raises the player's **level**. Tasks also
   raise **stats**.
 - Levels unlock **Rank Trials**. Passing one promotes the player through the
@@ -95,6 +95,9 @@ Import rules, enforced by import-linter in CI:
 - `deletion_tombstones` (M2b): `identity_hash` and `deleted_at` of deleted accounts.
   `/delete` removes the `users` row, so every table with player data must cascade
   from it; a test checks this.
+- `task_exclusions` (M2c): the catalog tasks each player cannot do (`user_id`,
+  `task_keys`), one row per player. The catalog and the assignment are code, in
+  `quests/domain/`. The assigned tasks are calculated, not stored.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
 Later milestones add `processed_updates`, quests,

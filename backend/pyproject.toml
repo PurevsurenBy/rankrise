@@ -86,13 +86,13 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "domain/ stays pure: no aiogram, SQLAlchemy, Alembic, psycopg or platform.db"
 type = "forbidden"
-source_modules = ["rankrise.identity.domain", "rankrise.chat.domain"]
+source_modules = ["rankrise.identity.domain", "rankrise.quests.domain", "rankrise.chat.domain"]
 forbidden_modules = ["aiogram", "sqlalchemy", "alembic", "psycopg", "rankrise.platform.db"]
 
 [[tool.importlinter.contracts]]
 name = "Each context is layered: adapters > application > domain"
 type = "layers"
-containers = ["rankrise.identity", "rankrise.chat"]
+containers = ["rankrise.identity", "rankrise.quests", "rankrise.chat"]
 layers = ["adapters", "application", "domain"]
 
 [[tool.importlinter.contracts]]
@@ -101,6 +101,7 @@ type = "forbidden"
 source_modules = ["rankrise.platform"]
 forbidden_modules = [
     "rankrise.identity",
+    "rankrise.quests",
     "rankrise.chat",
     "rankrise.bootstrap",
     "rankrise.cli",
@@ -110,7 +111,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "identity internals are reached only through identity.api"
 type = "forbidden"
-source_modules = ["rankrise.chat"]
+source_modules = ["rankrise.quests", "rankrise.chat"]
 forbidden_modules = [
     "rankrise.identity.domain",
     "rankrise.identity.application",
@@ -119,8 +120,19 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "quests internals are reached only through quests.api"
+type = "forbidden"
+source_modules = ["rankrise.identity", "rankrise.chat"]
+forbidden_modules = [
+    "rankrise.quests.domain",
+    "rankrise.quests.application",
+    "rankrise.quests.adapters",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "chat internals are reached only through chat.api"
 type = "forbidden"
-source_modules = ["rankrise.identity"]
+source_modules = ["rankrise.identity", "rankrise.quests"]
 forbidden_modules = ["rankrise.chat.domain", "rankrise.chat.application", "rankrise.chat.adapters"]
 allow_indirect_imports = true

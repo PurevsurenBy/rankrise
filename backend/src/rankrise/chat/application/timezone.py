@@ -1,8 +1,8 @@
-from collections.abc import Sequence
 from typing import Protocol
 
+from rankrise.chat.application.quest import QuestMenu, limit_buttons
 from rankrise.chat.domain import voice
-from rankrise.chat.domain.reply import Button, Reply
+from rankrise.chat.domain.reply import Button, Reply, Rows, in_pairs
 from rankrise.chat.domain.timezones import REGIONS, cities_by_time, find_city
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
@@ -19,19 +19,16 @@ class PlayerSettingsPort(Protocol):
     async def set_timezone(self, account: PlatformAccount, timezone: str) -> Player | None: ...
 
 
-def _in_pairs(buttons: Sequence[Button]) -> tuple[tuple[Button, ...], ...]:
-    return tuple(tuple(buttons[i : i + 2]) for i in range(0, len(buttons), 2))
-
-
-def region_buttons() -> tuple[tuple[Button, ...], ...]:
-    return _in_pairs([Button(region, REGION + region) for region in REGIONS])
+def region_buttons() -> Rows:
+    return in_pairs([Button(region, REGION + region) for region in REGIONS])
 
 
 class TimezoneMenu:
     """/timezone on any platform: pick a region, then a city, with buttons."""
 
-    def __init__(self, settings: PlayerSettingsPort, clock: Clock) -> None:
+    def __init__(self, settings: PlayerSettingsPort, quest: QuestMenu, clock: Clock) -> None:
         self._settings = settings
+        self._quest = quest
         self._clock = clock
 
     async def open(self, account: PlatformAccount) -> Reply | None:
@@ -59,10 +56,18 @@ class TimezoneMenu:
             for city in cities_by_time(region, now)
         ]
         back = (Button("« Regions", BACK),)
-        return Reply(voice.choose_city(region), (*_in_pairs(buttons), back))
+        return Reply(voice.choose_city(region), (*in_pairs(buttons), back))
 
     async def _set(self, account: PlatformAccount, timezone: str) -> Reply | None:
         city = find_city(timezone)
-        if city is None or await self._settings.set_timezone(account, city.timezone) is None:
+        if city is None:
             return None
-        return Reply(voice.timezone_set(city.name, city.local_time(self._clock.now())))
+        player = await self._settings.set_timezone(account, city.timezone)
+        if player is None:
+            return None
+        local_time = city.local_time(self._clock.now())
+        if await self._quest.is_ready(player):
+            return Reply(voice.timezone_set(city.name, local_time))
+        # Onboarding goes straight on to the player's limits.
+        text = voice.timezone_set(city.name, local_time, next_step=voice.STATE_LIMITS)
+        return Reply(text, limit_buttons())

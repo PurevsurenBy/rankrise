@@ -1,5 +1,6 @@
 """Commands through the real dispatcher, outbound calls captured."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -15,6 +16,7 @@ from rankrise.chat.api import (
     Commands,
     DeleteCommand,
     InviteCommand,
+    QuestMenu,
     StartCommand,
     TimezoneMenu,
     build_dispatcher,
@@ -30,6 +32,7 @@ from rankrise.identity.api import (
     RegistrationResult,
 )
 from rankrise.platform.clock import FakeClock
+from rankrise.quests.application.tasks import AssignedTasks
 from tests.telegram_fakes import (
     RecordingSession,
     button_update,
@@ -90,6 +93,19 @@ class FakeSettings:
         return player
 
 
+class FakeExclusions:
+    """Stores what players cannot do; the real assignment runs on top of it."""
+
+    def __init__(self) -> None:
+        self.keys: dict[int, Sequence[str]] = {}
+
+    async def load(self, user_id: int) -> Sequence[str] | None:
+        return self.keys.get(user_id)
+
+    async def save(self, user_id: int, task_keys: Sequence[str]) -> None:
+        self.keys[user_id] = task_keys
+
+
 class FakeDelete:
     """Knows one player, the admin."""
 
@@ -112,12 +128,17 @@ def make_dispatcher(
     register: FakeRegister,
     before_update: BeforeUpdate | None = None,
     delete: FakeDelete | None = None,
+    exclusions: FakeExclusions | None = None,
 ) -> Dispatcher:
+    settings = FakeSettings(register)
+    clock = FakeClock(NOW)
+    quest = QuestMenu(settings, AssignedTasks(exclusions or FakeExclusions()), clock)
     commands = Commands(
-        start=StartCommand(register, BUILD),
+        start=StartCommand(register, quest, BUILD),
         invite=InviteCommand(fake_create_invite),
         delete=DeleteCommand(delete or FakeDelete()),
-        timezone=TimezoneMenu(FakeSettings(register), FakeClock(NOW)),
+        timezone=TimezoneMenu(settings, quest, clock),
+        quest=quest,
     )
     return build_dispatcher(commands, before_update)
 
@@ -271,20 +292,27 @@ async def test_delete_says_when_it_is_unavailable(bot: Bot, session: RecordingSe
     assert "Nothing was erased." in sent_texts(session)[-1][1]
 
 
-async def test_timezone_is_chosen_with_buttons_right_after_start(
+async def tap(
+    dispatcher: Dispatcher, bot: Bot, session: RecordingSession, label: str
+) -> EditMessageText:
+    """Tap a button on the latest message, and return what the message becomes."""
+    shown = [m for m in session.requests if isinstance(m, SendMessage | EditMessageText)][-1]
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(shown)[label]))
+    edited, answered = session.requests[-2:]
+    assert isinstance(edited, EditMessageText)
+    assert isinstance(answered, AnswerCallbackQuery)
+    return edited
+
+
+async def test_onboarding_with_buttons_right_after_start(
     bot: Bot, session: RecordingSession
 ) -> None:
     register = FakeRegister()
-    dispatcher = make_dispatcher(register)
+    exclusions = FakeExclusions()
+    dispatcher = make_dispatcher(register, exclusions=exclusions)
 
     async def press(label: str) -> EditMessageText:
-        """Tap a button on the latest message, and return what the message becomes."""
-        shown = [m for m in session.requests if isinstance(m, SendMessage | EditMessageText)][-1]
-        await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(shown)[label]))
-        edited, answered = session.requests[-2:]
-        assert isinstance(edited, EditMessageText)
-        assert isinstance(answered, AnswerCallbackQuery)
-        return edited
+        return await tap(dispatcher, bot, session, label)
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     assert "Berlin · 13:05" in buttons(await press("Europe"))
@@ -293,8 +321,22 @@ async def test_timezone_is_chosen_with_buttons_right_after_start(
     done = await press("Ulaanbaatar · 20:05")
 
     assert "Timezone set: Ulaanbaatar. Local time 20:05." in (done.text or "")
-    assert buttons(done) == {}
     assert register.players[ADMIN].timezone == "Asia/Ulaanbaatar"
+    assert "Mark what you cannot do." in (done.text or "")
+
+    # Coming back halfway continues with the limits.
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await press("▢ Push-ups")
+    marked = await press("▢ Squats")
+    assert "Marked: 2 of up to 4." in (marked.text or "")
+    assert "✕ Squats" in buttons(marked)
+    assigned = await press("Confirm")
+    text = assigned.text or ""
+    assert "Daily Quest assigned." in text
+    assert text.count("▢") == 4
+    assert "▢ Walk · 20 min" in text  # the only physical task left
+    assert buttons(assigned) == {}
+    assert exclusions.keys == {1: ["push_ups", "squats"]}
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     welcome = session.requests[-1]
@@ -302,6 +344,52 @@ async def test_timezone_is_chosen_with_buttons_right_after_start(
     assert buttons(welcome) == {}
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/timezone"))
     assert "Current timezone: Asia/Ulaanbaatar." in sent_texts(session)[-1][1]
+    await press("Europe")
+    assert buttons(await press("Berlin · 13:05")) == {}
+
+
+async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) -> None:
+    exclusions = FakeExclusions()
+    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+
+    # Without an answer about limits there is no quest yet.
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+    assert "Mark what you cannot do." in sent_texts(session)[-1][1]
+    await tap(dispatcher, bot, session, "Confirm")
+    assert exclusions.keys == {1: []}
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+    assert "Daily Quest assigned." in sent_texts(session)[-1][1]
+
+    exclusions.keys[1] = ["push_ups", "squats", "walk", "water"]
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/limits"))
+    menu = session.requests[-1]
+    assert isinstance(menu, SendMessage)
+    assert "Marked: 4 of up to 4." in menu.text
+    # A fifth mark changes nothing until another one is removed.
+    edits = [m for m in session.requests if isinstance(m, EditMessageText)]
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(menu)["▢ Journal"]))
+    assert [m for m in session.requests if isinstance(m, EditMessageText)] == edits
+    for label in ("✕ Walk", "▢ Journal", "Confirm"):
+        await tap(dispatcher, bot, session, label)
+    assert exclusions.keys[1] == ["push_ups", "squats", "water", "journal"]
+
+
+async def test_quest_is_silent_for_strangers_and_bad_buttons(
+    bot: Bot, session: RecordingSession
+) -> None:
+    exclusions = FakeExclusions()
+    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions)
+    for command in ("/quest", "/limits"):
+        await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", command))
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, "limit:save:0"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    for action in ("limit:save:31", "limit:save:1024", "limit:toggle:x", "limit:"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+
+    assert exclusions.keys == {}
+    assert not [m for m in session.requests if isinstance(m, EditMessageText)]
+    assert [chat_id for chat_id, _ in sent_texts(session)] == [ADMIN_ID]
 
 
 async def test_timezone_is_silent_for_strangers_and_unknown_choices(
