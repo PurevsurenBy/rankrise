@@ -41,7 +41,7 @@ class QuestLogPort(Protocol):
 
 class ScoresPort(Protocol):
     async def settle(
-        self, user_id: int, day: date, results: Sequence[TaskResult]
+        self, user_id: int, today: date, results: Sequence[TaskResult]
     ) -> Settlement: ...
 
 
@@ -118,6 +118,10 @@ def fix_buttons(item: TaskProgress, day: date) -> Rows:
     return (*in_rows(totals, 4), (Button("« Back", _task_action(item, day)),))
 
 
+def local_day(player: Player, clock: Clock) -> date:
+    return clock.now().astimezone(ZoneInfo(player.timezone)).date()
+
+
 def level_line(level: Level) -> str:
     return voice.level_line(level.number, level.xp, level.xp_to_next)
 
@@ -176,7 +180,7 @@ class QuestMenu:
             return None
         if action == BACK:
             return await self._quest(player)
-        today = self._today(player)
+        today = local_day(player, self._clock)
         day, _, rest = action.removeprefix(LOG_PREFIX).partition(":")
         key, _, choice = rest.partition(":")
         quest = await self._log.on(player.user_id, today) or ()
@@ -206,9 +210,6 @@ class QuestMenu:
         text = voice.add_progress(item.summary, complete=item.complete, notices=notices)
         return Reply(text, add_buttons(item, today))
 
-    def _today(self, player: Player) -> date:
-        return self._clock.now().astimezone(ZoneInfo(player.timezone)).date()
-
     async def _settle(
         self, player: Player, today: date, quest: Sequence[TaskProgress]
     ) -> Settlement:
@@ -218,7 +219,7 @@ class QuestMenu:
         return await self._scores.settle(player.user_id, today, results)
 
     async def _quest(self, player: Player, notice: str | None = None) -> Reply:
-        today = self._today(player)
+        today = local_day(player, self._clock)
         quest = await self._log.on(player.user_id, today)
         if quest is None:
             return self._limits(())
@@ -229,6 +230,7 @@ class QuestMenu:
             physical=any(item.task.physical for item in quest),
             level=level_line(settlement.level),
             xp_today=settlement.xp_today,
+            streak=settlement.streak,
             notices=[*([notice] if notice else []), *_level_notices(settlement)],
         )
         return Reply(text, quest_buttons(quest, today))

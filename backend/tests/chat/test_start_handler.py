@@ -1,7 +1,7 @@
 """Commands through the real dispatcher, outbound calls captured."""
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -25,7 +25,7 @@ from rankrise.chat.api import (
     run_polling,
 )
 from rankrise.game.application.scores import Scores
-from rankrise.game.domain.awards import Award
+from rankrise.game.domain.awards import CLEAR_SOURCE, Award
 from rankrise.identity.api import (
     DeletionOutcome,
     Invite,
@@ -139,6 +139,13 @@ class FakeAwards:
     async def stats(self, user_id: int) -> Mapping[str, int]:
         return Counter(award.stat for award in self._of(user_id) if award.stat is not None)
 
+    async def cleared_days(self, user_id: int) -> Collection[date]:
+        return {
+            day
+            for (owner, day), awards in self.days.items()
+            if owner == user_id and any(award.source == CLEAR_SOURCE for award in awards)
+        }
+
     def _of(self, user_id: int) -> list[Award]:
         return [award for key, day in self.days.items() if key[0] == user_id for award in day]
 
@@ -193,7 +200,7 @@ def make_dispatcher(
         delete=DeleteCommand(delete or FakeDelete()),
         timezone=TimezoneMenu(settings, quest, clock),
         quest=quest,
-        status=StatusMenu(settings, scores),
+        status=StatusMenu(settings, scores, clock),
     )
     return build_dispatcher(commands, FakeUpdateLog(), before_update)
 
@@ -491,7 +498,7 @@ async def test_recording_progress_until_the_quest_is_cleared(
     assert "Select a task" not in (shown.text or "")
     assert len(today) == 4
     # Four tasks and the clear bonus: 150 XP, of which level 1 took 50.
-    assert "Level 2 · 100 of 110 XP · 150 today" in (shown.text or "")
+    assert "Level 2 · 100 of 110 XP · 150 today\nStreak: 1 day\n" in (shown.text or "")
 
     # After midnight, a button in the old message records nothing and shows the new quest.
     clock.advance(timedelta(days=1))
@@ -501,6 +508,14 @@ async def test_recording_progress_until_the_quest_is_cleared(
     assert "That quest is over. Nothing recorded." in (edited.text or "")
     assert "Daily Quest assigned." in (edited.text or "")
     assert progress.done == {(1, NOW.date()): recorded}
+
+    # The streak survives until a whole day passes without a clear.
+    assert "Streak: 1 day" in (edited.text or "")
+    clock.advance(timedelta(days=1))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+    assert "Streak" not in sent_texts(session)[-1][1]
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/status"))
+    assert "Streak: 0 days" in sent_texts(session)[-1][1]
 
 
 async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> None:

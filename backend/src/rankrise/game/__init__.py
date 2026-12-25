@@ -1,1 +1,1 @@
-"""Game context: XP, levels and stats."""
+"""Game context: XP, levels, stats and streaks."""
