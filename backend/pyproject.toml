@@ -1,6 +1,6 @@
 [project]
 name = "rankrise"
-version = "0.9.0"
+version = "0.10.0"
 description = "Invite-only Telegram bot that turns daily habits into an RPG."
 authors = [
     { name = "Purevsuren", email = "73647771+PurevsurenBy@users.noreply.github.com" }

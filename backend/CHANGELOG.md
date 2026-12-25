@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/PurevsurenBy/rankrise/compare/v0.9.0...v0.10.0) (2026-12-25)
+
+
+### Features
+
+* **identity:** shorten backup and deletion record retention ([#28](https://github.com/PurevsurenBy/rankrise/issues/28)) ([a37a7cb](https://github.com/PurevsurenBy/rankrise/commit/a37a7cbefca7b7750e19a2b6eb0106569311803f))
+
 ## [0.9.0](https://github.com/PurevsurenBy/rankrise/compare/v0.8.0...v0.9.0) (2026-12-25)
 
 
