@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/PurevsurenBy/rankrise/compare/v0.11.0...v0.12.0) (2026-12-25)
+
+
+### Features
+
+* **game:** award XP, levels and stats ([#32](https://github.com/PurevsurenBy/rankrise/issues/32)) ([39929bc](https://github.com/PurevsurenBy/rankrise/commit/39929bc406124a7495e70234ba2f814719ae431f))
+
 ## [0.11.0](https://github.com/PurevsurenBy/rankrise/compare/v0.10.0...v0.11.0) (2026-12-25)
 
 
