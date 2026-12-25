@@ -5,6 +5,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 # Import every module that defines tables so autogenerate sees them.
+import rankrise.chat.adapters.telegram.orm
 import rankrise.identity.adapters.orm
 import rankrise.platform.dev_clock
 import rankrise.quests.adapters.orm  # noqa: F401

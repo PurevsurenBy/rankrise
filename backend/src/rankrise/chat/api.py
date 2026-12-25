@@ -1,6 +1,10 @@
 """The only module other packages may import from the chat context."""
 
 from rankrise.chat.adapters.telegram.bot import Commands, build_dispatcher, run_polling
+from rankrise.chat.adapters.telegram.processed_updates import (
+    SqlUpdateLog,
+    build_cleanup_blueprint,
+)
 from rankrise.chat.application.delete import DeleteCommand
 from rankrise.chat.application.invite import InviteCommand
 from rankrise.chat.application.quest import QuestMenu
@@ -14,8 +18,10 @@ __all__ = [
     "DeleteCommand",
     "InviteCommand",
     "QuestMenu",
+    "SqlUpdateLog",
     "StartCommand",
     "TimezoneMenu",
+    "build_cleanup_blueprint",
     "build_dispatcher",
     "run_polling",
 ]

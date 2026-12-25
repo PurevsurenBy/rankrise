@@ -16,8 +16,10 @@ from rankrise.chat.api import (
     DeleteCommand,
     InviteCommand,
     QuestMenu,
+    SqlUpdateLog,
     StartCommand,
     TimezoneMenu,
+    build_cleanup_blueprint,
     build_dispatcher,
     run_polling,
 )
@@ -108,8 +110,17 @@ async def run_bot(settings: Settings) -> None:
             timezone=TimezoneMenu(player_settings, quest, clock),
             quest=quest,
         )
-        dispatcher = build_dispatcher(commands, before_update)
+        dispatcher = build_dispatcher(commands, SqlUpdateLog(session_factory, clock), before_update)
         await run_polling(token.get_secret_value(), dispatcher)
+    finally:
+        await engine.dispose()
+
+
+async def purge_processed_updates(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_url)
+    try:
+        clock = await build_clock(settings, engine)
+        await SqlUpdateLog(db.create_session_factory(engine), clock).purge()
     finally:
         await engine.dispose()
 
@@ -117,7 +128,11 @@ async def run_bot(settings: Settings) -> None:
 def job_app(settings: Settings) -> App:
     return create_job_app(
         settings.database_url,
-        {"platform": heartbeat.build_blueprint(), "backup": backup.build_blueprint()},
+        {
+            "platform": heartbeat.build_blueprint(),
+            "backup": backup.build_blueprint(),
+            "chat": build_cleanup_blueprint(lambda: purge_processed_updates(settings)),
+        },
     )
 
 

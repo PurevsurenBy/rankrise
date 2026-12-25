@@ -20,7 +20,11 @@ def test_each_job_app_registers_tasks_under_their_namespace() -> None:
         assert "platform:heartbeat" in app.tasks
 
 
-def test_the_worker_schedules_the_heartbeat_and_the_nightly_backup() -> None:
+def test_the_worker_schedules_every_periodic_job() -> None:
     app = bootstrap.job_app(get_settings())
     schedule = {task.task.name: task.cron for task in app.periodic_registry.periodic_tasks.values()}
-    assert schedule == {"platform:heartbeat": "*/5 * * * *", "backup:nightly": "0 3 * * *"}
+    assert schedule == {
+        "platform:heartbeat": "*/5 * * * *",
+        "backup:nightly": "0 3 * * *",
+        "chat:purge_processed_updates": "30 3 * * *",
+    }

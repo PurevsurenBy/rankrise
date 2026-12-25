@@ -106,6 +106,18 @@ class FakeExclusions:
         self.keys[user_id] = task_keys
 
 
+class FakeUpdateLog:
+    def __init__(self) -> None:
+        self.claimed: set[tuple[int, int]] = set()
+
+    async def claim(self, bot_id: int, update_id: int) -> bool:
+        update = (bot_id, update_id)
+        if update in self.claimed:
+            return False
+        self.claimed.add(update)
+        return True
+
+
 class FakeDelete:
     """Knows one player, the admin."""
 
@@ -140,7 +152,7 @@ def make_dispatcher(
         timezone=TimezoneMenu(settings, quest, clock),
         quest=quest,
     )
-    return build_dispatcher(commands, before_update)
+    return build_dispatcher(commands, FakeUpdateLog(), before_update)
 
 
 async def test_admin_start_registers_and_greets_with_build(
@@ -430,3 +442,19 @@ async def test_double_taps_are_harmless(
     else:
         await dispatcher.feed_update(bot, update)
         assert isinstance(session.requests[-1], AnswerCallbackQuery)
+
+
+async def test_an_update_delivered_twice_is_handled_once(
+    bot: Bot, session: RecordingSession
+) -> None:
+    register = FakeRegister()
+    dispatcher = make_dispatcher(register)
+    update = text_update(ADMIN_ID, "Purev")
+
+    await dispatcher.feed_update(bot, update)
+    await dispatcher.feed_update(bot, update)
+    assert len(register.calls) == 1
+    assert len(sent_texts(session)) == 1
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert len(register.calls) == 2

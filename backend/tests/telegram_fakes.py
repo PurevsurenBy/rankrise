@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+from itertools import count
 from typing import Any
 
 import pytest
@@ -24,6 +25,8 @@ from aiogram.types import (
     Update,
     User,
 )
+
+_update_ids = count(1)  # Telegram never reuses an update ID
 
 SENT_AT = datetime(2026, 12, 13, tzinfo=UTC)
 
@@ -87,7 +90,7 @@ def text_update(
         text=text,
         entities=entities if text.startswith("/") else None,
     )
-    return Update(update_id=1, message=message)
+    return Update(update_id=next(_update_ids), message=message)
 
 
 def button_update(user_id: int, action: str) -> Update:
@@ -97,7 +100,7 @@ def button_update(user_id: int, action: str) -> Update:
     callback = CallbackQuery(
         id="1", from_user=user, chat_instance="1", message=message, data=action
     )
-    return Update(update_id=1, callback_query=callback)
+    return Update(update_id=next(_update_ids), callback_query=callback)
 
 
 def buttons(method: SendMessage | EditMessageText) -> dict[str, str]:
