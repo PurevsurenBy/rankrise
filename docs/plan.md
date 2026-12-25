@@ -103,12 +103,15 @@ Import rules, enforced by import-linter in CI:
   `task_key`, `done`). A "+5" button carries the total it was shown with and
   the one it leads to, and does nothing once the total has changed, so a double tap
   counts once.
+- `xp_awards` (M3b): XP and stat points per player, local day and source (a task or the
+  full clear). A day's rows are replaced whenever its progress changes, so repeating is
+  safe and corrections count. Total XP, level and stats are calculated from them.
 - `processed_updates` (M2d): the Telegram updates already taken on (`bot_id`,
   `update_id`, `processed_at`). An update is recorded before it is handled, so a
   crash can lose one but never handle it twice. Rows are removed after 7 days.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
-Later milestones add the XP ledger, titles and `ai_usage`.
+Later milestones add titles and `ai_usage`.
 
 ### 2.4 Time
 

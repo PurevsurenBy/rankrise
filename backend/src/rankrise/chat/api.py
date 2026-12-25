@@ -9,6 +9,7 @@ from rankrise.chat.application.delete import DeleteCommand
 from rankrise.chat.application.invite import InviteCommand
 from rankrise.chat.application.quest import QuestMenu
 from rankrise.chat.application.start import StartCommand
+from rankrise.chat.application.status import StatusMenu
 from rankrise.chat.application.timezone import TimezoneMenu
 from rankrise.chat.domain.voice import BuildInfo
 
@@ -20,6 +21,7 @@ __all__ = [
     "QuestMenu",
     "SqlUpdateLog",
     "StartCommand",
+    "StatusMenu",
     "TimezoneMenu",
     "build_cleanup_blueprint",
     "build_dispatcher",

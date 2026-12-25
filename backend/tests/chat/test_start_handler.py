@@ -1,5 +1,6 @@
 """Commands through the real dispatcher, outbound calls captured."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -18,10 +19,13 @@ from rankrise.chat.api import (
     InviteCommand,
     QuestMenu,
     StartCommand,
+    StatusMenu,
     TimezoneMenu,
     build_dispatcher,
     run_polling,
 )
+from rankrise.game.application.scores import Scores
+from rankrise.game.domain.awards import Award
 from rankrise.identity.api import (
     DeletionOutcome,
     Invite,
@@ -118,6 +122,27 @@ class FakeProgress:
         self.done.setdefault((user_id, day), {})[task_key] = done
 
 
+class FakeAwards:
+    def __init__(self) -> None:
+        self.days: dict[tuple[int, date], Sequence[Award]] = {}
+
+    async def replace_day(
+        self, user_id: int, day: date, awards: Sequence[Award]
+    ) -> tuple[int, int]:
+        before = await self.total_xp(user_id)
+        self.days[user_id, day] = awards
+        return before, await self.total_xp(user_id)
+
+    async def total_xp(self, user_id: int) -> int:
+        return sum(award.xp for award in self._of(user_id))
+
+    async def stats(self, user_id: int) -> Mapping[str, int]:
+        return Counter(award.stat for award in self._of(user_id) if award.stat is not None)
+
+    def _of(self, user_id: int) -> list[Award]:
+        return [award for key, day in self.days.items() if key[0] == user_id for award in day]
+
+
 class FakeUpdateLog:
     def __init__(self) -> None:
         self.claimed: set[tuple[int, int]] = set()
@@ -159,13 +184,16 @@ def make_dispatcher(
     settings = FakeSettings(register)
     clock = clock or FakeClock(NOW)
     tasks = AssignedTasks(exclusions or FakeExclusions())
-    quest = QuestMenu(settings, tasks, QuestLog(tasks, progress or FakeProgress()), clock)
+    scores = Scores(FakeAwards())
+    log = QuestLog(tasks, progress or FakeProgress())
+    quest = QuestMenu(settings, tasks, log, scores, clock)
     commands = Commands(
         start=StartCommand(register, quest, BUILD),
         invite=InviteCommand(fake_create_invite),
         delete=DeleteCommand(delete or FakeDelete()),
         timezone=TimezoneMenu(settings, quest, clock),
         quest=quest,
+        status=StatusMenu(settings, scores),
     )
     return build_dispatcher(commands, FakeUpdateLog(), before_update)
 
@@ -362,7 +390,7 @@ async def test_onboarding_with_buttons_right_after_start(
     assert "Daily Quest assigned." in text
     assert text.count("▢") == 4
     assert "▢ Walk · 20 min" in text  # the only physical task left
-    assert len(buttons(assigned)) == 4
+    assert len(buttons(assigned)) == 5  # the tasks and Status
     assert exclusions.keys == {1: ["push_ups", "squats"]}
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
@@ -421,6 +449,8 @@ async def test_recording_progress_until_the_quest_is_cleared(
     quest = session.requests[-1]
     assert isinstance(quest, SendMessage)
     old_buttons = buttons(quest)
+    del old_buttons["Status"]
+    assert "Level 1 · 0 of 50 XP · 0 today" in quest.text
 
     opened = await press("Walk")
     assert "Walk · 20 min\nSelect how much to add." in (opened.text or "")
@@ -437,6 +467,7 @@ async def test_recording_progress_until_the_quest_is_cleared(
     text = (await press("+5")).text or ""
     assert "✓ Walk · 20 min" in text
     assert "Daily Quest: 1 of 4 complete." in text
+    assert "Level 1 · 30 of 50 XP · 30 today" in text
     assert today == {"walk": 20}
 
     # A complete task can still be fixed.
@@ -459,6 +490,8 @@ async def test_recording_progress_until_the_quest_is_cleared(
     assert "Daily Quest cleared." in (shown.text or "")
     assert "Select a task" not in (shown.text or "")
     assert len(today) == 4
+    # Four tasks and the clear bonus: 150 XP, of which level 1 took 50.
+    assert "Level 2 · 100 of 110 XP · 150 today" in (shown.text or "")
 
     # After midnight, a button in the old message records nothing and shows the new quest.
     clock.advance(timedelta(days=1))
@@ -468,6 +501,41 @@ async def test_recording_progress_until_the_quest_is_cleared(
     assert "That quest is over. Nothing recorded." in (edited.text or "")
     assert "Daily Quest assigned." in (edited.text or "")
     assert progress.done == {(1, NOW.date()): recorded}
+
+
+async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> None:
+    exclusions, progress = FakeExclusions(), FakeProgress()
+    exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
+    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+
+    async def press(label: str) -> str:
+        return (await tap(dispatcher, bot, session, label)).text or ""
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    quest = await AssignedTasks(exclusions).on(1, NOW.date()) or ()
+    other = next(task for task in quest if task.key != "walk")
+    progress.done[1, NOW.date()] = {other.key: other.target or 1}
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+
+    await press("Walk")
+    assert "Level 2 reached." not in await press("+10")  # 45 XP
+    assert "Level 2 reached.\nWalk · 15 of 20 min" in await press("+5")  # 52 XP
+    assert "reached" not in await press("+5")  # said once
+    status = await press("Status")
+    assert "Player: Purev\nLevel 2 · 10 of 110 XP\nTotal: 60 XP" in status
+    assert "Vitality: 1" in status
+    assert f"{other.stat.capitalize()}: 1" in status
+
+    # Fixing a mistake takes its XP back.
+    for label in ("« Daily Quest", "Walk", "Fix total", "0"):
+        await press(label)
+    assert "Level 1 · 30 of 50 XP · 30 today" in await press("« Daily Quest")
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/status"))
+    assert "Total: 30 XP" in sent_texts(session)[-1][1]
+    sent = len(sent_texts(session))
+    await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/status"))
+    assert len(sent_texts(session)) == sent
 
 
 async def test_a_double_tap_adds_only_once(bot: Bot, session: RecordingSession) -> None:

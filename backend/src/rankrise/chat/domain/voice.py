@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 HEADER = "▣ RANKRISE // SYSTEM"
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
-ONBOARDED = "Send /quest to see your Daily Quest."
+ONBOARDED = "Send /quest for your Daily Quest and /status for your level."
 QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
 
 
@@ -117,8 +117,21 @@ def state_limits(excluded: int, allowed: int) -> str:
     return "\n".join([HEADER, STATE_LIMITS, f"Marked: {excluded} of up to {allowed}."])
 
 
+def level_line(level: int, xp: int, xp_to_next: int) -> str:
+    return f"Level {level} · {xp} of {xp_to_next} XP"
+
+
+def level_reached(level: int) -> str:
+    return f"Level {level} reached."
+
+
 def daily_quest(
-    tasks: Sequence[tuple[str, bool]], *, physical: bool, notice: str | None = None
+    tasks: Sequence[tuple[str, bool]],
+    *,
+    physical: bool,
+    level: str,
+    xp_today: int,
+    notices: Sequence[str] = (),
 ) -> str:
     """The quest with each task's progress and whether it is complete."""
     complete = sum(done for _, done in tasks)
@@ -128,8 +141,9 @@ def daily_quest(
         status = f"Daily Quest: {complete} of {len(tasks)} complete."
     else:
         status = "Daily Quest assigned."
-    lines = [HEADER] if notice is None else [HEADER, notice]
-    lines += [status, *(f"{'✓' if done else '▢'} {summary}" for summary, done in tasks)]
+    lines = [HEADER, *notices, status]
+    lines += [*(f"{'✓' if done else '▢'} {summary}" for summary, done in tasks)]
+    lines.append(f"{level} · {xp_today} today")
     if complete < len(tasks):
         lines.append("Select a task to record progress.")
         if physical:
@@ -138,10 +152,22 @@ def daily_quest(
     return "\n".join(lines)
 
 
-def add_progress(summary: str, *, complete: bool) -> str:
+def add_progress(summary: str, *, complete: bool, notices: Sequence[str] = ()) -> str:
     next_step = "Task complete." if complete else "Select how much to add."
-    return "\n".join([HEADER, summary, next_step])
+    return "\n".join([HEADER, *notices, summary, next_step])
 
 
 def fix_total(summary: str) -> str:
     return "\n".join([HEADER, summary, "Select the correct total for today."])
+
+
+def status(name: str, level: str, total_xp: int, stats: Sequence[tuple[str, int]]) -> str:
+    return "\n".join(
+        [
+            HEADER,
+            f"Player: {name}",
+            level,
+            f"Total: {total_xp} XP",
+            *(f"{stat}: {points}" for stat, points in stats),
+        ]
+    )
