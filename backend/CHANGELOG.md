@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/PurevsurenBy/rankrise/compare/v0.8.0...v0.9.0) (2026-12-25)
+
+
+### Features
+
+* **chat:** ignore duplicate Telegram updates ([#26](https://github.com/PurevsurenBy/rankrise/issues/26)) ([2608552](https://github.com/PurevsurenBy/rankrise/commit/260855251a123b87bd823a50850d63ce50debf93))
+
 ## [0.8.0](https://github.com/PurevsurenBy/rankrise/compare/v0.7.0...v0.8.0) (2026-12-25)
 
 
