@@ -21,5 +21,9 @@ class Reply:
     rows: Rows = ()
 
 
+def in_rows(buttons: Sequence[Button], size: int) -> Rows:
+    return tuple(tuple(buttons[i : i + size]) for i in range(0, len(buttons), size))
+
+
 def in_pairs(buttons: Sequence[Button]) -> Rows:
-    return tuple(tuple(buttons[i : i + 2]) for i in range(0, len(buttons), 2))
+    return in_rows(buttons, 2)

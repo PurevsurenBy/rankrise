@@ -4,7 +4,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message, User
 
 from rankrise.chat.adapters.telegram import replies
-from rankrise.chat.application.quest import ACTION_PREFIX, QuestMenu
+from rankrise.chat.application.quest import LIMIT_PREFIX, LOG_PREFIX, QuestMenu
 from rankrise.identity.api import PlatformAccount, Provider
 
 
@@ -22,8 +22,13 @@ async def on_limits(message: Message, quest_menu: QuestMenu) -> None:
         await replies.send(message, await quest_menu.open_limits(_account(message.from_user)))
 
 
-async def on_button(callback: CallbackQuery, quest_menu: QuestMenu) -> None:
-    reply = await quest_menu.press(_account(callback.from_user), callback.data or "")
+async def on_limit_button(callback: CallbackQuery, quest_menu: QuestMenu) -> None:
+    reply = await quest_menu.press_limit(_account(callback.from_user), callback.data or "")
+    await replies.update(callback, reply)
+
+
+async def on_task_button(callback: CallbackQuery, quest_menu: QuestMenu) -> None:
+    reply = await quest_menu.press_task(_account(callback.from_user), callback.data or "")
     await replies.update(callback, reply)
 
 
@@ -32,5 +37,6 @@ def build_router() -> Router:
     router = Router(name="quest")
     router.message.register(on_quest, Command("quest"), F.chat.type == ChatType.PRIVATE)
     router.message.register(on_limits, Command("limits"), F.chat.type == ChatType.PRIVATE)
-    router.callback_query.register(on_button, F.data.startswith(ACTION_PREFIX))
+    router.callback_query.register(on_limit_button, F.data.startswith(LIMIT_PREFIX))
+    router.callback_query.register(on_task_button, F.data.startswith(LOG_PREFIX))
     return router

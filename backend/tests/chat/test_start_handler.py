@@ -1,8 +1,8 @@
 """Commands through the real dispatcher, outbound calls captured."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from aiogram import Bot, Dispatcher
@@ -32,6 +32,7 @@ from rankrise.identity.api import (
     RegistrationResult,
 )
 from rankrise.platform.clock import FakeClock
+from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
 from tests.telegram_fakes import (
     RecordingSession,
@@ -106,6 +107,17 @@ class FakeExclusions:
         self.keys[user_id] = task_keys
 
 
+class FakeProgress:
+    def __init__(self) -> None:
+        self.done: dict[tuple[int, date], dict[str, int]] = {}
+
+    async def load(self, user_id: int, day: date) -> Mapping[str, int]:
+        return self.done.get((user_id, day), {})
+
+    async def save(self, user_id: int, day: date, task_key: str, done: int) -> None:
+        self.done.setdefault((user_id, day), {})[task_key] = done
+
+
 class FakeUpdateLog:
     def __init__(self) -> None:
         self.claimed: set[tuple[int, int]] = set()
@@ -141,10 +153,13 @@ def make_dispatcher(
     before_update: BeforeUpdate | None = None,
     delete: FakeDelete | None = None,
     exclusions: FakeExclusions | None = None,
+    progress: FakeProgress | None = None,
+    clock: FakeClock | None = None,
 ) -> Dispatcher:
     settings = FakeSettings(register)
-    clock = FakeClock(NOW)
-    quest = QuestMenu(settings, AssignedTasks(exclusions or FakeExclusions()), clock)
+    clock = clock or FakeClock(NOW)
+    tasks = AssignedTasks(exclusions or FakeExclusions())
+    quest = QuestMenu(settings, tasks, QuestLog(tasks, progress or FakeProgress()), clock)
     commands = Commands(
         start=StartCommand(register, quest, BUILD),
         invite=InviteCommand(fake_create_invite),
@@ -347,7 +362,7 @@ async def test_onboarding_with_buttons_right_after_start(
     assert "Daily Quest assigned." in text
     assert text.count("▢") == 4
     assert "▢ Walk · 20 min" in text  # the only physical task left
-    assert buttons(assigned) == {}
+    assert len(buttons(assigned)) == 4
     assert exclusions.keys == {1: ["push_ups", "squats"]}
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
@@ -385,6 +400,123 @@ async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) ->
     for label in ("✕ Walk", "▢ Journal", "Confirm"):
         await tap(dispatcher, bot, session, label)
     assert exclusions.keys[1] == ["push_ups", "squats", "water", "journal"]
+
+
+async def test_recording_progress_until_the_quest_is_cleared(
+    bot: Bot, session: RecordingSession
+) -> None:
+    # Leaves Walk, Water, Reading, Deep work, Meditation and Journal; week and player pick four.
+    exclusions, progress, clock = FakeExclusions(), FakeProgress(), FakeClock(NOW)
+    exclusions.keys[1] = ["push_ups", "squats", "sleep_on_time", "no_phone_first_hour"]
+    dispatcher = make_dispatcher(
+        FakeRegister(), exclusions=exclusions, progress=progress, clock=clock
+    )
+    today = progress.done.setdefault((1, NOW.date()), {})
+
+    async def press(label: str) -> EditMessageText:
+        return await tap(dispatcher, bot, session, label)
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+    quest = session.requests[-1]
+    assert isinstance(quest, SendMessage)
+    old_buttons = buttons(quest)
+
+    opened = await press("Walk")
+    assert "Walk · 20 min\nSelect how much to add." in (opened.text or "")
+    assert list(buttons(opened)) == ["+5", "+10", "+15", "+20", "« Daily Quest"]
+    assert "Daily Quest assigned." in ((await press("« Daily Quest")).text or "")
+    assert today == {}
+
+    # Adding stays on the task until it is complete.
+    await press("Walk")
+    await press("+5")
+    added = await press("+10")
+    assert "Walk · 15 of 20 min" in (added.text or "")
+    assert list(buttons(added)) == ["+5", "Fix total", "« Daily Quest"]
+    text = (await press("+5")).text or ""
+    assert "✓ Walk · 20 min" in text
+    assert "Daily Quest: 1 of 4 complete." in text
+    assert today == {"walk": 20}
+
+    # A complete task can still be fixed.
+    complete = await press("Walk")
+    assert list(buttons(complete)) == ["Fix total", "« Daily Quest"]
+    totals = await press("Fix total")
+    assert "Select the correct total for today." in (totals.text or "")
+    assert list(buttons(totals)) == ["0", "5", "10", "15", "20", "« Back"]
+    assert "Task complete." in ((await press("« Back")).text or "")
+    await press("Fix total")
+    assert "Walk · 10 of 20 min" in ((await press("10")).text or "")
+    assert today == {"walk": 10}
+    await press("« Daily Quest")
+
+    for label in old_buttons:
+        shown = await press(label)
+        amounts = [name for name in buttons(shown) if name.startswith("+")]
+        if amounts:
+            shown = await press(amounts[-1])
+    assert "Daily Quest cleared." in (shown.text or "")
+    assert "Select a task" not in (shown.text or "")
+    assert len(today) == 4
+
+    # After midnight, a button in the old message records nothing and shows the new quest.
+    clock.advance(timedelta(days=1))
+    recorded = dict(today)
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, old_buttons["Walk"] + ":0:5"))
+    [edited] = [m for m in session.requests[-2:] if isinstance(m, EditMessageText)]
+    assert "That quest is over. Nothing recorded." in (edited.text or "")
+    assert "Daily Quest assigned." in (edited.text or "")
+    assert progress.done == {(1, NOW.date()): recorded}
+
+
+async def test_a_double_tap_adds_only_once(bot: Bot, session: RecordingSession) -> None:
+    exclusions, progress = FakeExclusions(), FakeProgress()
+    exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
+    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+    opened = await tap(dispatcher, bot, session, "Walk")
+
+    for _ in range(2):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(opened)["+5"]))
+        edited = session.requests[-2]
+        assert isinstance(edited, EditMessageText)
+        assert "Walk · 5 of 20 min" in (edited.text or "")
+    assert progress.done == {(1, NOW.date()): {"walk": 5}}
+
+
+async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingSession) -> None:
+    exclusions, progress = FakeExclusions(), FakeProgress()
+    exclusions.keys[1] = ["meditation"]  # gives this player a yes-or-no task this week
+    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    day = str(NOW.date())
+    [key] = [
+        task.key
+        for task in await AssignedTasks(exclusions).on(1, NOW.date()) or ()
+        if task.target is None
+    ][:1]
+
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, f"log:{day}:{key}:0:1"))
+    assert progress.done[1, NOW.date()] == {key: 1}
+    [edited] = [m for m in session.requests[-2:] if isinstance(m, EditMessageText)]
+    assert f"log:{day}:{key}:1:0" in buttons(edited).values()
+
+
+async def test_forged_task_buttons_record_nothing(bot: Bot, session: RecordingSession) -> None:
+    exclusions, progress = FakeExclusions(), FakeProgress()
+    exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
+    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    day = NOW.date()
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, f"log:{day}:walk:0:5"))
+    choices = ("walk:0:21", "walk:0:x", "walk:0", "squats:0:5", "nap")
+    for action in (*(f"{day}:{choice}" for choice in choices), "x", ""):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, f"log:{action}"))
+        assert isinstance(session.requests[-2], EditMessageText)
+        assert "Nothing recorded." in (session.requests[-2].text or "")
+    assert progress.done == {}
 
 
 async def test_quest_is_silent_for_strangers_and_bad_buttons(

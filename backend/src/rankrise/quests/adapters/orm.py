@@ -1,4 +1,6 @@
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String
+from datetime import date
+
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, String
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,3 +17,17 @@ class TaskExclusionsRow(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     task_keys: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
+
+
+class TaskProgressRow(Base):
+    """A player's total for one task on one of their local days."""
+
+    __tablename__ = "task_progress"
+    __table_args__ = (CheckConstraint("done >= 0", name="done_not_negative"),)
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    task_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    done: Mapped[int]

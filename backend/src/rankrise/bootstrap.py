@@ -39,7 +39,7 @@ from rankrise.platform import backup, db, dev_clock, heartbeat
 from rankrise.platform.clock import Clock, FakeClock, SystemClock
 from rankrise.platform.config import Settings
 from rankrise.platform.jobs import create_job_app
-from rankrise.quests.api import build_assigned_tasks
+from rankrise.quests.api import build_assigned_tasks, build_quest_log
 
 log = structlog.get_logger(__name__)
 
@@ -104,7 +104,12 @@ async def run_bot(settings: Settings) -> None:
             before_update = refresh_dev_clock
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
         player_settings = build_player_settings(session_factory)
-        quest = QuestMenu(player_settings, build_assigned_tasks(session_factory), clock)
+        quest = QuestMenu(
+            player_settings,
+            build_assigned_tasks(session_factory),
+            build_quest_log(session_factory),
+            clock,
+        )
         commands = Commands(
             start=StartCommand(register, quest, build),
             invite=InviteCommand(create_invite),
