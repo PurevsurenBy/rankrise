@@ -98,9 +98,12 @@ Import rules, enforced by import-linter in CI:
 - `task_exclusions` (M2c): the catalog tasks each player cannot do (`user_id`,
   `task_keys`), one row per player. The catalog and the assignment are code, in
   `quests/domain/`. The assigned tasks are calculated, not stored.
+- `processed_updates` (M2d): the Telegram updates already taken on (`bot_id`,
+  `update_id`, `processed_at`). An update is recorded before it is handled, so a
+  crash can lose one but never handle it twice. Rows are removed after 7 days.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
-Later milestones add `processed_updates`, quests,
+Later milestones add quests,
 progress, XP ledger, titles and `ai_usage`.
 
 ### 2.4 Time

@@ -47,6 +47,5 @@ the full steps.
 
 ## Status
 
-`processed_updates` arrives in M2 and `ai_usage` in M5. Backups run once R2 is
-configured. This document describes the target behaviour so that each piece is
-built to match it.
+`ai_usage` arrives in M5. Backups run once R2 is configured. This document
+describes the target behaviour so that each piece is built to match it.

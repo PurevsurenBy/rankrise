@@ -7,6 +7,7 @@ from aiogram import BaseMiddleware, Bot, Dispatcher
 from aiogram.types import TelegramObject
 
 from rankrise.chat.adapters.telegram.handlers import delete, invite, quest, start, timezone
+from rankrise.chat.adapters.telegram.processed_updates import SkipDuplicatesMiddleware, UpdateLog
 from rankrise.chat.application.delete import DeleteCommand
 from rankrise.chat.application.invite import InviteCommand
 from rankrise.chat.application.quest import QuestMenu
@@ -39,7 +40,9 @@ class Commands:
     quest: QuestMenu
 
 
-def build_dispatcher(commands: Commands, before_update: BeforeUpdate | None = None) -> Dispatcher:
+def build_dispatcher(
+    commands: Commands, update_log: UpdateLog, before_update: BeforeUpdate | None = None
+) -> Dispatcher:
     """Dispatcher with every handler wired. Dependencies reach handlers as keyword arguments."""
     dispatcher = Dispatcher(
         start_command=commands.start,
@@ -57,6 +60,7 @@ def build_dispatcher(commands: Commands, before_update: BeforeUpdate | None = No
     )
     if before_update is not None:
         dispatcher.update.outer_middleware(BeforeUpdateMiddleware(before_update))
+    dispatcher.update.outer_middleware(SkipDuplicatesMiddleware(update_log))
     return dispatcher
 
 
