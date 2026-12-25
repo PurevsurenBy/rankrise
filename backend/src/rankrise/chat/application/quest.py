@@ -1,17 +1,24 @@
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import date
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from rankrise.chat.domain import voice
-from rankrise.chat.domain.reply import Button, Reply, Rows, in_pairs
+from rankrise.chat.domain.reply import Button, Reply, Rows, in_pairs, in_rows
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
-from rankrise.quests.api import CATALOG, MAX_EXCLUSIONS, Task
+from rankrise.quests.api import CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
 
-ACTION_PREFIX = "limit:"
+LIMIT_PREFIX = "limit:"
 TOGGLE = "limit:toggle:"
 SAVE = "limit:save:"
+# log:<day>:<task> opens a task, and log:<day>:<task>:fix its totals to correct a mistake.
+# log:<day>:<task>:<shown>:<total> records a total. A button counts only while the total is
+# still the one it was shown with, so a double tap on "+5" does not add 10. The day keeps a
+# button in yesterday's message from counting for today. log:quest goes back.
+LOG_PREFIX = "log:"
+BACK = "log:quest"
+FIX = "fix"
 
 
 class FindPlayerPort(Protocol):
@@ -23,7 +30,11 @@ class AssignedTasksPort(Protocol):
 
     async def exclude(self, user_id: int, tasks: Collection[Task]) -> None: ...
 
-    async def on(self, user_id: int, day: date) -> tuple[Task, ...] | None: ...
+
+class QuestLogPort(Protocol):
+    async def on(self, user_id: int, day: date) -> tuple[TaskProgress, ...] | None: ...
+
+    async def record(self, user_id: int, day: date, task_key: str, done: int) -> bool: ...
 
 
 # The unsaved marks travel inside the buttons, as one bit per catalog task. So the bot
@@ -38,6 +49,15 @@ def _decode(text: str) -> tuple[Task, ...] | None:
     return tuple(task for index, task in enumerate(CATALOG) if int(text) >> index & 1)
 
 
+def _task_rows(buttons: Sequence[Button]) -> Rows:
+    # Long names would be cut off in half a row.
+    wide = [button for button in buttons if len(button.label) > 22]
+    return (
+        *in_pairs([button for button in buttons if button not in wide]),
+        *((button,) for button in wide),
+    )
+
+
 def limit_buttons(excluded: Collection[Task] = ()) -> Rows:
     """Every task, crossed out if the player cannot do it, and a confirm button."""
     toggles = [
@@ -47,21 +67,57 @@ def limit_buttons(excluded: Collection[Task] = ()) -> Rows:
         )
         for task in CATALOG
     ]
-    # Long names would be cut off in half a row.
-    wide = [toggle for toggle in toggles if len(toggle.label) > 22]
-    return (
-        *in_pairs([toggle for toggle in toggles if toggle not in wide]),
-        *((toggle,) for toggle in wide),
-        (Button("Confirm", f"{SAVE}{_encode(excluded)}"),),
+    return (*_task_rows(toggles), (Button("Confirm", f"{SAVE}{_encode(excluded)}"),))
+
+
+def _task_action(item: TaskProgress, day: date, choice: str = "") -> str:
+    return f"{LOG_PREFIX}{day}:{item.task.key}{choice}"
+
+
+def _record_action(item: TaskProgress, day: date, total: int) -> str:
+    return _task_action(item, day, f":{item.done}:{total}")
+
+
+def quest_buttons(quest: Sequence[TaskProgress], day: date) -> Rows:
+    """One button per task. Tasks that are simply done or not change with a single tap."""
+    return _task_rows(
+        [
+            Button(
+                item.task.name,
+                _task_action(item, day)
+                if item.task.target is not None
+                else _record_action(item, day, 0 if item.complete else 1),
+            )
+            for item in quest
+        ]
     )
 
 
-class QuestMenu:
-    """/quest shows the assigned tasks; /limits marks what the player cannot do."""
+def add_buttons(item: TaskProgress, day: date) -> Rows:
+    """What can still be added, and a way to fix what was."""
+    amounts = [
+        Button(f"+{total - item.done}", _record_action(item, day, total))
+        for total in item.choices
+        if total > item.done
+    ]
+    fix = [Button("Fix total", _task_action(item, day, f":{FIX}"))] if item.done else []
+    return (*in_rows(amounts, 4), (*fix, Button("« Daily Quest", BACK)))
 
-    def __init__(self, players: FindPlayerPort, tasks: AssignedTasksPort, clock: Clock) -> None:
+
+def fix_buttons(item: TaskProgress, day: date) -> Rows:
+    totals = [Button(str(total), _record_action(item, day, total)) for total in item.choices]
+    return (*in_rows(totals, 4), (Button("« Back", _task_action(item, day)),))
+
+
+class QuestMenu:
+    """/quest shows and records the day's tasks; /limits marks what the player cannot do."""
+
+    def __init__(
+        self, players: FindPlayerPort, tasks: AssignedTasksPort, log: QuestLogPort, clock: Clock
+    ) -> None:
         self._players = players
         self._tasks = tasks
+        self._log = log
         self._clock = clock
 
     async def is_ready(self, player: Player) -> bool:
@@ -79,7 +135,7 @@ class QuestMenu:
             return None
         return self._limits(await self._tasks.exclusions(player.user_id) or ())
 
-    async def press(self, account: PlatformAccount, action: str) -> Reply | None:
+    async def press_limit(self, account: PlatformAccount, action: str) -> Reply | None:
         """What the menu becomes after a button, or None if there is nothing to change."""
         player = await self._players.find(account)
         excluded = _decode(action.rpartition(":")[2])
@@ -90,13 +146,55 @@ class QuestMenu:
         await self._tasks.exclude(player.user_id, excluded)
         return await self._quest(player)
 
-    async def _quest(self, player: Player) -> Reply:
-        today = self._clock.now().astimezone(ZoneInfo(player.timezone)).date()
-        tasks = await self._tasks.on(player.user_id, today)
-        if tasks is None:
+    async def press_task(self, account: PlatformAccount, action: str) -> Reply | None:
+        """Open a task, add to it, fix its total, or go back to the quest."""
+        player = await self._players.find(account)
+        if player is None:
+            return None
+        if action == BACK:
+            return await self._quest(player)
+        today = self._today(player)
+        day, _, rest = action.removeprefix(LOG_PREFIX).partition(":")
+        key, _, choice = rest.partition(":")
+        quest = await self._log.on(player.user_id, today) or ()
+        item = next((item for item in quest if item.task.key == key), None)
+        if day != str(today) or item is None:
+            return await self._quest(player, voice.QUEST_CHANGED)
+        if not choice:
+            return self._task(item, today)
+        if choice == FIX:
+            return Reply(voice.fix_total(item.summary), fix_buttons(item, today))
+        shown, _, total = choice.partition(":")
+        if shown == str(item.done):
+            if not total.isdecimal() or not await self._log.record(
+                player.user_id, today, key, int(total)
+            ):
+                return await self._quest(player, voice.QUEST_CHANGED)
+            item = TaskProgress(item.task, int(total))
+        # Stay on an unfinished task, to add more or fix a mistake.
+        if item.task.target is None or item.complete:
+            return await self._quest(player)
+        return self._task(item, today)
+
+    @staticmethod
+    def _task(item: TaskProgress, today: date) -> Reply:
+        text = voice.add_progress(item.summary, complete=item.complete)
+        return Reply(text, add_buttons(item, today))
+
+    def _today(self, player: Player) -> date:
+        return self._clock.now().astimezone(ZoneInfo(player.timezone)).date()
+
+    async def _quest(self, player: Player, notice: str | None = None) -> Reply:
+        today = self._today(player)
+        quest = await self._log.on(player.user_id, today)
+        if quest is None:
             return self._limits(())
-        physical = any(task.physical for task in tasks)
-        return Reply(voice.quest_assigned([task.goal for task in tasks], physical=physical))
+        text = voice.daily_quest(
+            [(item.summary, item.complete) for item in quest],
+            physical=any(item.task.physical for item in quest),
+            notice=notice,
+        )
+        return Reply(text, quest_buttons(quest, today))
 
     @staticmethod
     def _limits(excluded: Collection[Task]) -> Reply:

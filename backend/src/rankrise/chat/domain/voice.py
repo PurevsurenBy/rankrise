@@ -8,6 +8,7 @@ HEADER = "▣ RANKRISE // SYSTEM"
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
 ONBOARDED = "Send /quest to see your Daily Quest."
+QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,10 +117,31 @@ def state_limits(excluded: int, allowed: int) -> str:
     return "\n".join([HEADER, STATE_LIMITS, f"Marked: {excluded} of up to {allowed}."])
 
 
-def quest_assigned(goals: Sequence[str], *, physical: bool) -> str:
-    lines = [HEADER, "Daily Quest assigned.", *(f"▢ {goal}" for goal in goals)]
-    if physical:
-        lines.append("Stop any exercise that hurts.")
+def daily_quest(
+    tasks: Sequence[tuple[str, bool]], *, physical: bool, notice: str | None = None
+) -> str:
+    """The quest with each task's progress and whether it is complete."""
+    complete = sum(done for _, done in tasks)
+    if complete == len(tasks):
+        status = "Daily Quest cleared."
+    elif complete:
+        status = f"Daily Quest: {complete} of {len(tasks)} complete."
+    else:
+        status = "Daily Quest assigned."
+    lines = [HEADER] if notice is None else [HEADER, notice]
+    lines += [status, *(f"{'✓' if done else '▢'} {summary}" for summary, done in tasks)]
+    if complete < len(tasks):
+        lines.append("Select a task to record progress.")
+        if physical:
+            lines.append("Stop any exercise that hurts.")
     lines.append("New tasks every Monday. Send /limits if you cannot do one.")
-    lines.append("Progress is not recorded yet.")
     return "\n".join(lines)
+
+
+def add_progress(summary: str, *, complete: bool) -> str:
+    next_step = "Task complete." if complete else "Select how much to add."
+    return "\n".join([HEADER, summary, next_step])
+
+
+def fix_total(summary: str) -> str:
+    return "\n".join([HEADER, summary, "Select the correct total for today."])
