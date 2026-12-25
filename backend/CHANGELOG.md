@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/PurevsurenBy/rankrise/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+
+### Features
+
+* **quests:** assign four weekly tasks ([#24](https://github.com/PurevsurenBy/rankrise/issues/24)) ([60660aa](https://github.com/PurevsurenBy/rankrise/commit/60660aa7e615751695fb114e604fc9a4eeb6dc10))
+
 ## [0.7.0](https://github.com/PurevsurenBy/rankrise/compare/v0.6.1...v0.7.0) (2026-12-24)
 
 
