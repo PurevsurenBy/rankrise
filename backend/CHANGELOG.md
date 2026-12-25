@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/PurevsurenBy/rankrise/compare/v0.12.0...v0.13.0) (2026-12-25)
+
+
+### Features
+
+* **game:** count streaks of full clears ([#34](https://github.com/PurevsurenBy/rankrise/issues/34)) ([0b99fcc](https://github.com/PurevsurenBy/rankrise/commit/0b99fcc34e37142c956483d374bc60fb8f7c261a))
+
 ## [0.12.0](https://github.com/PurevsurenBy/rankrise/compare/v0.11.0...v0.12.0) (2026-12-25)
 
 
