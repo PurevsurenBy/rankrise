@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/PurevsurenBy/rankrise/compare/v0.10.0...v0.11.0) (2026-12-25)
+
+
+### Features
+
+* **quests:** record Daily Quest progress ([#30](https://github.com/PurevsurenBy/rankrise/issues/30)) ([7b9aa83](https://github.com/PurevsurenBy/rankrise/commit/7b9aa83fadf4453466109eb5efe8461ad8d17eb3))
+
 ## [0.10.0](https://github.com/PurevsurenBy/rankrise/compare/v0.9.0...v0.10.0) (2026-12-25)
 
 
