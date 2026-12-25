@@ -6,12 +6,13 @@ from rankrise.quests.adapters.repository import SqlExclusionRepository, SqlProgr
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
 from rankrise.quests.domain.assignment import MAX_EXCLUSIONS
-from rankrise.quests.domain.catalog import CATALOG, Task
+from rankrise.quests.domain.catalog import CATALOG, Stat, Task
 from rankrise.quests.domain.progress import TaskProgress
 
 __all__ = [
     "CATALOG",
     "MAX_EXCLUSIONS",
+    "Stat",
     "Task",
     "TaskProgress",
     "build_assigned_tasks",

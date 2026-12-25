@@ -18,11 +18,13 @@ from rankrise.chat.api import (
     QuestMenu,
     SqlUpdateLog,
     StartCommand,
+    StatusMenu,
     TimezoneMenu,
     build_cleanup_blueprint,
     build_dispatcher,
     run_polling,
 )
+from rankrise.game.api import build_scores
 from rankrise.identity.api import (
     PlatformAccount,
     Provider,
@@ -104,10 +106,12 @@ async def run_bot(settings: Settings) -> None:
             before_update = refresh_dev_clock
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
         player_settings = build_player_settings(session_factory)
+        scores = build_scores(session_factory)
         quest = QuestMenu(
             player_settings,
             build_assigned_tasks(session_factory),
             build_quest_log(session_factory),
+            scores,
             clock,
         )
         commands = Commands(
@@ -116,6 +120,7 @@ async def run_bot(settings: Settings) -> None:
             delete=DeleteCommand(delete_player),
             timezone=TimezoneMenu(player_settings, quest, clock),
             quest=quest,
+            status=StatusMenu(player_settings, scores),
         )
         dispatcher = build_dispatcher(commands, SqlUpdateLog(session_factory, clock), before_update)
         await run_polling(token.get_secret_value(), dispatcher)

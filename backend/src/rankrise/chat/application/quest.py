@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Button, Reply, Rows, in_pairs, in_rows
+from rankrise.game.api import Level, Settlement, TaskResult
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
 from rankrise.quests.api import CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
@@ -19,6 +20,7 @@ SAVE = "limit:save:"
 LOG_PREFIX = "log:"
 BACK = "log:quest"
 FIX = "fix"
+STATUS_ACTION = "status:show"
 
 
 class FindPlayerPort(Protocol):
@@ -35,6 +37,12 @@ class QuestLogPort(Protocol):
     async def on(self, user_id: int, day: date) -> tuple[TaskProgress, ...] | None: ...
 
     async def record(self, user_id: int, day: date, task_key: str, done: int) -> bool: ...
+
+
+class ScoresPort(Protocol):
+    async def settle(
+        self, user_id: int, day: date, results: Sequence[TaskResult]
+    ) -> Settlement: ...
 
 
 # The unsaved marks travel inside the buttons, as one bit per catalog task. So the bot
@@ -80,7 +88,7 @@ def _record_action(item: TaskProgress, day: date, total: int) -> str:
 
 def quest_buttons(quest: Sequence[TaskProgress], day: date) -> Rows:
     """One button per task. Tasks that are simply done or not change with a single tap."""
-    return _task_rows(
+    tasks = _task_rows(
         [
             Button(
                 item.task.name,
@@ -91,6 +99,7 @@ def quest_buttons(quest: Sequence[TaskProgress], day: date) -> Rows:
             for item in quest
         ]
     )
+    return (*tasks, (Button("Status", STATUS_ACTION),))
 
 
 def add_buttons(item: TaskProgress, day: date) -> Rows:
@@ -109,15 +118,29 @@ def fix_buttons(item: TaskProgress, day: date) -> Rows:
     return (*in_rows(totals, 4), (Button("« Back", _task_action(item, day)),))
 
 
+def level_line(level: Level) -> str:
+    return voice.level_line(level.number, level.xp, level.xp_to_next)
+
+
+def _level_notices(settlement: Settlement) -> list[str]:
+    return [voice.level_reached(settlement.level.number)] if settlement.leveled_up else []
+
+
 class QuestMenu:
     """/quest shows and records the day's tasks; /limits marks what the player cannot do."""
 
     def __init__(
-        self, players: FindPlayerPort, tasks: AssignedTasksPort, log: QuestLogPort, clock: Clock
+        self,
+        players: FindPlayerPort,
+        tasks: AssignedTasksPort,
+        log: QuestLogPort,
+        scores: ScoresPort,
+        clock: Clock,
     ) -> None:
         self._players = players
         self._tasks = tasks
         self._log = log
+        self._scores = scores
         self._clock = clock
 
     async def is_ready(self, player: Player) -> bool:
@@ -171,28 +194,42 @@ class QuestMenu:
             ):
                 return await self._quest(player, voice.QUEST_CHANGED)
             item = TaskProgress(item.task, int(total))
-        # Stay on an unfinished task, to add more or fix a mistake.
         if item.task.target is None or item.complete:
             return await self._quest(player)
-        return self._task(item, today)
+        # Stay on an unfinished task, to add more or fix a mistake.
+        quest = await self._log.on(player.user_id, today) or ()
+        settlement = await self._settle(player, today, quest)
+        return self._task(item, today, _level_notices(settlement))
 
     @staticmethod
-    def _task(item: TaskProgress, today: date) -> Reply:
-        text = voice.add_progress(item.summary, complete=item.complete)
+    def _task(item: TaskProgress, today: date, notices: Sequence[str] = ()) -> Reply:
+        text = voice.add_progress(item.summary, complete=item.complete, notices=notices)
         return Reply(text, add_buttons(item, today))
 
     def _today(self, player: Player) -> date:
         return self._clock.now().astimezone(ZoneInfo(player.timezone)).date()
+
+    async def _settle(
+        self, player: Player, today: date, quest: Sequence[TaskProgress]
+    ) -> Settlement:
+        results = [
+            TaskResult(item.task.key, item.task.stat, item.done, item.full) for item in quest
+        ]
+        return await self._scores.settle(player.user_id, today, results)
 
     async def _quest(self, player: Player, notice: str | None = None) -> Reply:
         today = self._today(player)
         quest = await self._log.on(player.user_id, today)
         if quest is None:
             return self._limits(())
+        # Settling here too repairs XP that a crash right after recording left behind.
+        settlement = await self._settle(player, today, quest)
         text = voice.daily_quest(
             [(item.summary, item.complete) for item in quest],
             physical=any(item.task.physical for item in quest),
-            notice=notice,
+            level=level_line(settlement.level),
+            xp_today=settlement.xp_today,
+            notices=[*([notice] if notice else []), *_level_notices(settlement)],
         )
         return Reply(text, quest_buttons(quest, today))
 
