@@ -120,7 +120,7 @@ async def run_bot(settings: Settings) -> None:
             delete=DeleteCommand(delete_player),
             timezone=TimezoneMenu(player_settings, quest, clock),
             quest=quest,
-            status=StatusMenu(player_settings, scores),
+            status=StatusMenu(player_settings, scores, clock),
         )
         dispatcher = build_dispatcher(commands, SqlUpdateLog(session_factory, clock), before_update)
         await run_polling(token.get_secret_value(), dispatcher)

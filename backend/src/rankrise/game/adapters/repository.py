@@ -1,11 +1,11 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.game.adapters.orm import XpAwardRow
-from rankrise.game.domain.awards import Award
+from rankrise.game.domain.awards import CLEAR_SOURCE, Award
 
 
 async def _total_xp(session: AsyncSession, user_id: int) -> int:
@@ -50,3 +50,12 @@ class SqlAwardRepository:
                 .group_by(XpAwardRow.stat)
             )
             return {stat: points for stat, points in rows if stat is not None}
+
+    async def cleared_days(self, user_id: int) -> Collection[date]:
+        async with self._session_factory() as session:
+            days = await session.scalars(
+                select(XpAwardRow.day).where(
+                    XpAwardRow.user_id == user_id, XpAwardRow.source == CLEAR_SOURCE
+                )
+            )
+            return set(days)

@@ -1,7 +1,10 @@
+from datetime import date, timedelta
+
 import pytest
 
 from rankrise.game.domain.awards import CLEAR_SOURCE, CLEAR_STAT, Award, TaskResult, day_awards
 from rankrise.game.domain.levels import Level, level_at, xp_to_next
+from rankrise.game.domain.streaks import streak
 from rankrise.quests.domain.catalog import CATALOG, Stat
 
 
@@ -48,3 +51,21 @@ def test_awards_fit_the_quest_catalog() -> None:
     """The two contexts share these names as plain text."""
     assert CLEAR_STAT in set(Stat)
     assert CLEAR_SOURCE not in {task.key for task in CATALOG}
+
+
+@pytest.mark.parametrize(
+    ("cleared_days_ago", "expected"),
+    [
+        ([], 0),
+        ([0], 1),
+        ([1], 1),  # today is not over
+        ([0, 1, 2], 3),
+        ([1, 2], 2),
+        ([2, 3], 0),  # yesterday was missed
+        ([0, 2, 3], 1),
+        ([-1, 0], 1),  # a day ahead, left by moving to a timezone further west
+    ],
+)
+def test_streak_counts_consecutive_clears(cleared_days_ago: list[int], expected: int) -> None:
+    today = date(2027, 1, 1)
+    assert streak({today - timedelta(days=ago) for ago in cleared_days_ago}, today) == expected

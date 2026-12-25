@@ -24,7 +24,7 @@ async def test_settling_repeating_correcting_and_deleting(engine: AsyncEngine) -
         ]
         session.add_all(users)
     anna, ben = (user.id for user in users)
-    assert (await scores.profile(anna)).total_xp == 0
+    assert (await scores.profile(anna, TODAY)).total_xp == 0
 
     # Several updates of one player can be handled at the same time.
     settled = await asyncio.gather(*(scores.settle(anna, TODAY, DONE) for _ in range(5)))
@@ -33,15 +33,21 @@ async def test_settling_repeating_correcting_and_deleting(engine: AsyncEngine) -
 
     tomorrow = await scores.settle(anna, TODAY + timedelta(days=1), HALF)
     assert (tomorrow.xp_today, tomorrow.level.xp, tomorrow.leveled_up) == (15, 55, False)
-    profile = await scores.profile(anna)
+    profile = await scores.profile(anna, TODAY)
     assert profile.total_xp == 105
     assert profile.stats == {"vitality": 1, "spirit": 1, "focus": 1}
-    assert (await scores.profile(ben)).total_xp == 0
+    assert (await scores.profile(ben, TODAY)).total_xp == 0
+
+    assert profile.streak == 1
+    assert tomorrow.streak == 1  # not cleared, but not over either
+    both = await scores.settle(anna, TODAY + timedelta(days=1), DONE)
+    assert both.streak == 2
+    await scores.settle(anna, TODAY + timedelta(days=1), HALF)
 
     corrected = await scores.settle(anna, TODAY, HALF)
-    assert (corrected.level.number, corrected.leveled_up) == (1, False)
-    assert (await scores.profile(anna)).stats == {}
+    assert (corrected.level.number, corrected.leveled_up, corrected.streak) == (1, False, 0)
+    assert (await scores.profile(anna, TODAY)).stats == {}
 
     async with sessions() as session, session.begin():
         await session.execute(delete(UserRow).where(UserRow.id == anna))
-    assert (await scores.profile(anna)).total_xp == 0
+    assert (await scores.profile(anna, TODAY)).total_xp == 0

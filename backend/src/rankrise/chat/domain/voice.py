@@ -125,12 +125,17 @@ def level_reached(level: int) -> str:
     return f"Level {level} reached."
 
 
+def streak_line(days: int) -> str:
+    return f"Streak: {days} {'day' if days == 1 else 'days'}"
+
+
 def daily_quest(
     tasks: Sequence[tuple[str, bool]],
     *,
     physical: bool,
     level: str,
     xp_today: int,
+    streak: int,
     notices: Sequence[str] = (),
 ) -> str:
     """The quest with each task's progress and whether it is complete."""
@@ -144,6 +149,8 @@ def daily_quest(
     lines = [HEADER, *notices, status]
     lines += [*(f"{'✓' if done else '▢'} {summary}" for summary, done in tasks)]
     lines.append(f"{level} · {xp_today} today")
+    if streak:
+        lines.append(streak_line(streak))
     if complete < len(tasks):
         lines.append("Select a task to record progress.")
         if physical:
@@ -161,13 +168,16 @@ def fix_total(summary: str) -> str:
     return "\n".join([HEADER, summary, "Select the correct total for today."])
 
 
-def status(name: str, level: str, total_xp: int, stats: Sequence[tuple[str, int]]) -> str:
+def status(
+    name: str, level: str, total_xp: int, streak: int, stats: Sequence[tuple[str, int]]
+) -> str:
     return "\n".join(
         [
             HEADER,
             f"Player: {name}",
             level,
             f"Total: {total_xp} XP",
+            streak_line(streak),
             *(f"{stat}: {points}" for stat, points in stats),
         ]
     )

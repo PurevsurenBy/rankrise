@@ -105,7 +105,8 @@ Import rules, enforced by import-linter in CI:
   counts once.
 - `xp_awards` (M3b): XP and stat points per player, local day and source (a task or the
   full clear). A day's rows are replaced whenever its progress changes, so repeating is
-  safe and corrections count. Total XP, level and stats are calculated from them.
+  safe and corrections count. Total XP, level, stats and the streak are
+  calculated from them.
 - `processed_updates` (M2d): the Telegram updates already taken on (`bot_id`,
   `update_id`, `processed_at`). An update is recorded before it is handled, so a
   crash can lose one but never handle it twice. Rows are removed after 7 days.
