@@ -189,8 +189,8 @@ private Cloudflare R2 bucket. Backups stay off until the `R2_*` settings are fil
 1. In the Cloudflare dashboard, enable R2 and create a bucket, e.g.
    `rankrise-backups`. Leave the jurisdiction on its default and public access off.
 2. In the bucket's settings, add an object lifecycle rule that deletes objects
-   360 days after upload. [`data-retention.md`](data-retention.md) promises that
-   backups are gone within 12 months.
+   90 days after upload, as [`data-retention.md`](data-retention.md) promises.
+   Deletion records are kept for only 120 days, so never set it longer.
 3. Create an R2 API token with **Object Read & Write**, limited to this bucket.
    Copy the access key ID and the secret; the secret is shown once.
 4. In healthchecks.io, create a check with period 1 day and grace 1 hour.

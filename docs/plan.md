@@ -93,6 +93,7 @@ Import rules, enforced by import-linter in CI:
 - `invites` (M2a): single-use codes (`code`, `created_at`, `expires_at`, `used_at`).
   They do not record who used them.
 - `deletion_tombstones` (M2b): `identity_hash` and `deleted_at` of deleted accounts.
+  Rows are removed after 120 days, once every backup with the account is gone.
   `/delete` removes the `users` row, so every table with player data must cascade
   from it; a test checks this.
 - `task_exclusions` (M2c): the catalog tasks each player cannot do (`user_id`,
@@ -168,7 +169,7 @@ development they live in `backend/.env`, which is gitignored; only
 - **Backups**: the worker uploads a `pg_dump` to Cloudflare R2 every night at
   03:00 UTC, with two retries; `rankrise backup` does it on demand. Without the
   `R2_*` settings backups are skipped. An R2 lifecycle rule deletes objects
-  within 12 months. Setup and restore steps are in [`pi-setup.md`](pi-setup.md).
+  after 90 days. Setup and restore steps are in [`pi-setup.md`](pi-setup.md).
 - **Retention**: see [`data-retention.md`](data-retention.md).
 
 ## 6. Engineering conventions
@@ -235,8 +236,10 @@ Each entry gives the choice, the main alternatives rejected and the reason.
 - **Multi-arch images on GHCR, Compose on the Pi, backups to R2.** Rejected
   QEMU cross-builds and local-only backups: native arm64 runners avoid slow
   emulation (free on public repos), images are tagged `sha-<commit>`, and an R2
-  lifecycle rule ages backups out within 12 months. Cost: a restore must reapply
-  deletions (`rankrise reapply-deletions`).
+  lifecycle rule deletes backups after 90 days. Rejected keeping them for a year:
+  old backups are rarely useful, and deleted players' data would live on in them.
+  Cost: a restore must reapply deletions (`rankrise reapply-deletions`), and
+  nothing older than 90 days can be restored.
 - **The Pi pulls releases on a timer.** A systemd timer runs `deploy.sh` every
   30 minutes, and only releases are deployed. Rejected a GitHub Actions job that
   connects to the Pi over SSH through Tailscale, and a self-hosted runner on the

@@ -31,6 +31,8 @@ from rankrise.identity.api import (
     build_player_settings,
     build_reapply_deletions,
     build_register_player,
+    build_tombstone_cleanup_blueprint,
+    forget_old_tombstones,
     load_tombstones,
 )
 from rankrise.platform import backup, db, dev_clock, heartbeat
@@ -125,6 +127,15 @@ async def purge_processed_updates(settings: Settings) -> None:
         await engine.dispose()
 
 
+async def purge_deletion_tombstones(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_url)
+    try:
+        clock = await build_clock(settings, engine)
+        await forget_old_tombstones(db.create_session_factory(engine), clock)
+    finally:
+        await engine.dispose()
+
+
 def job_app(settings: Settings) -> App:
     return create_job_app(
         settings.database_url,
@@ -132,6 +143,9 @@ def job_app(settings: Settings) -> App:
             "platform": heartbeat.build_blueprint(),
             "backup": backup.build_blueprint(),
             "chat": build_cleanup_blueprint(lambda: purge_processed_updates(settings)),
+            "identity": build_tombstone_cleanup_blueprint(
+                lambda: purge_deletion_tombstones(settings)
+            ),
         },
     )
 

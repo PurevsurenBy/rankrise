@@ -3,6 +3,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.identity.adapters.deletion import SqlDeletionRepository
+from rankrise.identity.adapters.jobs import build_tombstone_cleanup_blueprint
 from rankrise.identity.adapters.repository import SqlInviteRepository, SqlPlayerRepository
 from rankrise.identity.application.delete import (
     CONFIRMATION_WINDOW,
@@ -42,6 +43,8 @@ __all__ = [
     "build_player_settings",
     "build_reapply_deletions",
     "build_register_player",
+    "build_tombstone_cleanup_blueprint",
+    "forget_old_tombstones",
     "load_tombstones",
 ]
 
@@ -80,6 +83,12 @@ def build_reapply_deletions(
 
 async def load_tombstones(session_factory: async_sessionmaker[AsyncSession]) -> list[Tombstone]:
     return await SqlDeletionRepository(session_factory).tombstones()
+
+
+async def forget_old_tombstones(
+    session_factory: async_sessionmaker[AsyncSession], clock: Clock
+) -> None:
+    await SqlDeletionRepository(session_factory).forget_old_tombstones(clock.now())
 
 
 def build_player_settings(session_factory: async_sessionmaker[AsyncSession]) -> PlayerSettings:
