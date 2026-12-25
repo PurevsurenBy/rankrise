@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.identity.adapters.orm import IdentityRow, TombstoneRow, UserRow
-from rankrise.identity.domain.deletion import IdentityHasher, Tombstone
+from rankrise.identity.domain.deletion import TOMBSTONE_RETENTION, IdentityHasher, Tombstone
 from rankrise.identity.domain.model import PlatformAccount, Provider
 
 
@@ -62,6 +62,12 @@ class SqlDeletionRepository:
     async def add_tombstones(self, tombstones: Sequence[Tombstone]) -> None:
         async with self._session_factory() as session, session.begin():
             await _bury(session, tombstones)
+
+    async def forget_old_tombstones(self, now: datetime) -> None:
+        async with self._session_factory() as session, session.begin():
+            await session.execute(
+                delete(TombstoneRow).where(TombstoneRow.deleted_at < now - TOMBSTONE_RETENTION)
+            )
 
     async def purge_tombstoned(self, hasher: IdentityHasher) -> int:
         async with self._session_factory() as session, session.begin():

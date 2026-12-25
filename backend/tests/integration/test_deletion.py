@@ -19,6 +19,7 @@ from rankrise.identity.api import (
     build_delete_player,
     build_reapply_deletions,
     build_register_player,
+    forget_old_tombstones,
     load_tombstones,
 )
 from rankrise.identity.domain.deletion import IdentityHasher
@@ -112,6 +113,38 @@ async def test_reapply_erases_restored_players_but_not_new_ones(sessions: Sessio
     await delete(sessions, returned, NOW + 3 * day)
     latest = {t.identity_hash: t.deleted_at for t in await load_tombstones(sessions)}
     assert latest[IdentityHasher(SALT)(returned)] == NOW + 3 * day
+
+
+async def test_tombstones_are_forgotten_after_120_days(sessions: Sessions) -> None:
+    long_ago = datetime(2020, 1, 1, tzinfo=UTC)  # older than the other tests' tombstones
+    older, newer = account(770040), account(770041)
+    for player, deleted_at in ((older, long_ago), (newer, long_ago + timedelta(days=1))):
+        await register(sessions, player, long_ago)
+        await delete(sessions, player, deleted_at)
+
+    await forget_old_tombstones(sessions, FakeClock(long_ago + timedelta(days=120, seconds=1)))
+    hashes = {tombstone.identity_hash for tombstone in await load_tombstones(sessions)}
+    assert IdentityHasher(SALT)(older) not in hashes
+    assert IdentityHasher(SALT)(newer) in hashes
+
+
+async def test_the_worker_job_forgets_old_tombstones(
+    settings: Settings, sessions: Sessions
+) -> None:
+    long_ago = datetime(2020, 1, 1, tzinfo=UTC)
+    await register(sessions, account(770050), long_ago)
+    await delete(sessions, account(770050), long_ago)
+
+    app = bootstrap.job_app(settings)
+    async with app.open_async():
+        job = app.configure_task("identity:purge_deletion_tombstones")
+        job_id = await job.defer_async(timestamp=0)
+        await app.run_worker_async(wait=False, install_signal_handlers=False)
+        [done] = await app.job_manager.list_jobs_async(id=job_id)
+
+    assert done.status == "succeeded"
+    hashes = {tombstone.identity_hash for tombstone in await load_tombstones(sessions)}
+    assert IdentityHasher(SALT)(account(770050)) not in hashes
 
 
 def test_every_table_about_a_player_cascades_from_users(database_url: str) -> None:

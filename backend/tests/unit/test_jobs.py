@@ -27,4 +27,5 @@ def test_the_worker_schedules_every_periodic_job() -> None:
         "platform:heartbeat": "*/5 * * * *",
         "backup:nightly": "0 3 * * *",
         "chat:purge_processed_updates": "30 3 * * *",
+        "identity:purge_deletion_tombstones": "45 3 * * *",
     }

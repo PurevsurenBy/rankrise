@@ -13,8 +13,8 @@ and game history. It does not store message contents beyond what a command needs
 | `ai_usage` (token counts and cost per AI call) | 12 months | Monthly cleanup job |
 | Invite codes | Indefinitely | Not removed; they hold no personal data |
 | Quest and XP history | While the account exists | Removed by `/delete` |
-| Deletion tombstones (salted hashes) | Indefinitely | Not removed; needed after a restore |
-| Backups | Age out within 12 months | Cloudflare R2 lifecycle rule (see `plan.md`, Operations) |
+| Deletion tombstones (salted hashes) | 120 days | Daily cleanup job; they must outlive the backups |
+| Backups | 90 days | Cloudflare R2 lifecycle rule (see `plan.md`, Operations) |
 
 ## Deleting an account
 
@@ -29,6 +29,7 @@ A player can send `/delete` at any time. After a confirmation step:
 
 ### Restores
 
+Never restore a backup older than 90 days: the tombstones it needs may be gone.
 Backups taken before the deletion still contain the player's data until they age
 out. After restoring a backup, and before the bot starts, an operator **must** run:
 

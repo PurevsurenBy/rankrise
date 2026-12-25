@@ -1,8 +1,12 @@
 import hashlib
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from rankrise.identity.domain.model import PlatformAccount
+
+# Must stay longer than backups are kept (90 days, docs/data-retention.md): restoring a
+# backup that outlived a tombstone would bring the deleted player back.
+TOMBSTONE_RETENTION = timedelta(days=120)
 
 
 @dataclass(frozen=True, slots=True)

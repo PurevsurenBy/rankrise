@@ -69,7 +69,7 @@ def deletion_warning(command: str, window: timedelta) -> str:
         [
             HEADER,
             "Deletion requested. All your data will be erased. This cannot be undone.",
-            "Backup copies expire within 12 months.",
+            "Backup copies expire after 90 days.",
             f'To proceed, send within {minutes} minutes: "{command}"',
         ]
     )
