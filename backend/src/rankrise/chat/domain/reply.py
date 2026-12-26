@@ -15,7 +15,11 @@ type Rows = tuple[tuple[Button, ...], ...]
 
 @dataclass(frozen=True, slots=True)
 class Reply:
-    """A message for any platform, with optional rows of buttons below it."""
+    """A message for any platform, with optional rows of buttons below it.
+
+    The text is HTML with only <b>, <i> and <blockquote>. Telegram takes it as it is; an
+    adapter for a platform without HTML translates those tags.
+    """
 
     text: str
     rows: Rows = ()

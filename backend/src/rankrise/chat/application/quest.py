@@ -3,6 +3,8 @@ from datetime import date
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
+from rankrise.chat.application.navigation import LIMITS, MAIN, QUEST, SETTINGS, TIMEZONE, back
+from rankrise.chat.application.region import ask_region
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Button, Reply, Rows, in_pairs, in_rows
 from rankrise.game.api import Level, Settlement, TaskResult
@@ -16,11 +18,9 @@ SAVE = "limit:save:"
 # log:<day>:<task> opens a task, and log:<day>:<task>:fix its totals to correct a mistake.
 # log:<day>:<task>:<shown>:<total> records a total. A button counts only while the total is
 # still the one it was shown with, so a double tap on "+5" does not add 10. The day keeps a
-# button in yesterday's message from counting for today. log:quest goes back.
+# button in yesterday's message from counting for today. QUEST goes back.
 LOG_PREFIX = "log:"
-BACK = "log:quest"
 FIX = "fix"
-STATUS_ACTION = "status:show"
 
 
 class FindPlayerPort(Protocol):
@@ -66,8 +66,11 @@ def _task_rows(buttons: Sequence[Button]) -> Rows:
     )
 
 
-def limit_buttons(excluded: Collection[Task] = ()) -> Rows:
-    """Every task, crossed out if the player cannot do it, and a confirm button."""
+def limit_buttons(excluded: Collection[Task] = (), parent: str = TIMEZONE) -> Rows:
+    """Every task, crossed out if the player cannot do it, and a confirm button.
+
+    In onboarding, the way back leads to the step before: the region.
+    """
     toggles = [
         Button(
             f"{'✕' if task in excluded else '▢'} {task.name}",
@@ -75,7 +78,13 @@ def limit_buttons(excluded: Collection[Task] = ()) -> Rows:
         )
         for task in CATALOG
     ]
-    return (*_task_rows(toggles), (Button("Confirm", f"{SAVE}{_encode(excluded)}"),))
+    confirm = Button("Confirm", f"{SAVE}{_encode(excluded)}")
+    return (*_task_rows(toggles), (back(parent), confirm))
+
+
+def ask_limits(excluded: Collection[Task] = (), parent: str = TIMEZONE) -> Reply:
+    text = voice.state_limits(len(excluded), MAX_EXCLUSIONS)
+    return Reply(text, limit_buttons(excluded, parent))
 
 
 def _task_action(item: TaskProgress, day: date, choice: str = "") -> str:
@@ -99,7 +108,7 @@ def quest_buttons(quest: Sequence[TaskProgress], day: date) -> Rows:
             for item in quest
         ]
     )
-    return (*tasks, (Button("Status", STATUS_ACTION),))
+    return (*tasks, (back(MAIN),))
 
 
 def add_buttons(item: TaskProgress, day: date) -> Rows:
@@ -110,12 +119,12 @@ def add_buttons(item: TaskProgress, day: date) -> Rows:
         if total > item.done
     ]
     fix = [Button("Fix total", _task_action(item, day, f":{FIX}"))] if item.done else []
-    return (*in_rows(amounts, 4), (*fix, Button("« Daily Quest", BACK)))
+    return (*in_rows(amounts, 4), (*fix, back(QUEST)))
 
 
 def fix_buttons(item: TaskProgress, day: date) -> Rows:
     totals = [Button(str(total), _record_action(item, day, total)) for total in item.choices]
-    return (*in_rows(totals, 4), (Button("« Back", _task_action(item, day)),))
+    return (*in_rows(totals, 4), (back(_task_action(item, day)),))
 
 
 def local_day(player: Player, clock: Clock) -> date:
@@ -131,7 +140,10 @@ def _level_notices(settlement: Settlement) -> list[str]:
 
 
 class QuestMenu:
-    """/quest shows and records the day's tasks; /limits marks what the player cannot do."""
+    """/quest shows and records the day's tasks; /limits marks what the player cannot do.
+
+    Both ask for the player's region first: without it their day has no start or end.
+    """
 
     def __init__(
         self,
@@ -152,24 +164,36 @@ class QuestMenu:
         return await self._tasks.exclusions(player.user_id) is not None
 
     async def show(self, account: PlatformAccount) -> Reply | None:
-        """The current quest, or first the limits. None to stay silent (not a player)."""
+        """The current quest, or what onboarding still needs. None to stay silent (not a player)."""
         player = await self._players.find(account)
-        return None if player is None else await self._quest(player)
+        if player is None:
+            return None
+        if not player.timezone_confirmed:
+            return ask_region()
+        return await self._quest(player)
 
     async def open_limits(self, account: PlatformAccount) -> Reply | None:
         player = await self._players.find(account)
         if player is None:
             return None
-        return self._limits(await self._tasks.exclusions(player.user_id) or ())
+        if not player.timezone_confirmed:
+            return ask_region()
+        return await self._limits(player)
 
     async def press_limit(self, account: PlatformAccount, action: str) -> Reply | None:
         """What the menu becomes after a button, or None if there is nothing to change."""
         player = await self._players.find(account)
+        if player is None:
+            return None
+        if not player.timezone_confirmed:
+            return ask_region()
+        if action == LIMITS:
+            return await self._limits(player)
         excluded = _decode(action.rpartition(":")[2])
-        if player is None or excluded is None or len(excluded) > MAX_EXCLUSIONS:
+        if excluded is None or len(excluded) > MAX_EXCLUSIONS:
             return None
         if not action.startswith(SAVE):
-            return self._limits(excluded)
+            return await self._limits(player, excluded)
         await self._tasks.exclude(player.user_id, excluded)
         return await self._quest(player)
 
@@ -178,7 +202,9 @@ class QuestMenu:
         player = await self._players.find(account)
         if player is None:
             return None
-        if action == BACK:
+        if not player.timezone_confirmed:
+            return ask_region()
+        if action == QUEST:
             return await self._quest(player)
         today = local_day(player, self._clock)
         day, _, rest = action.removeprefix(LOG_PREFIX).partition(":")
@@ -222,7 +248,7 @@ class QuestMenu:
         today = local_day(player, self._clock)
         quest = await self._log.on(player.user_id, today)
         if quest is None:
-            return self._limits(())
+            return ask_limits()
         # Settling here too repairs XP that a crash right after recording left behind.
         settlement = await self._settle(player, today, quest)
         text = voice.daily_quest(
@@ -235,7 +261,8 @@ class QuestMenu:
         )
         return Reply(text, quest_buttons(quest, today))
 
-    @staticmethod
-    def _limits(excluded: Collection[Task]) -> Reply:
-        text = voice.state_limits(len(excluded), MAX_EXCLUSIONS)
-        return Reply(text, limit_buttons(excluded))
+    async def _limits(self, player: Player, marked: Collection[Task] | None = None) -> Reply:
+        """The limits menu with the unsaved marks, or with the saved ones."""
+        saved = await self._tasks.exclusions(player.user_id)
+        parent = TIMEZONE if saved is None else SETTINGS
+        return ask_limits((saved or ()) if marked is None else marked, parent)

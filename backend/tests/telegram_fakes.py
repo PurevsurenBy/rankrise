@@ -1,7 +1,9 @@
 """Fake Telegram for tests: captures outbound calls instead of calling api.telegram.org."""
 
+import re
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from itertools import count
 from typing import Any
 
@@ -19,6 +21,7 @@ from aiogram.methods.base import TelegramType
 from aiogram.types import (
     CallbackQuery,
     Chat,
+    InaccessibleMessage,
     InlineKeyboardMarkup,
     Message,
     MessageEntity,
@@ -29,6 +32,38 @@ from aiogram.types import (
 _update_ids = count(1)  # Telegram never reuses an update ID
 
 SENT_AT = datetime(2026, 12, 13, tzinfo=UTC)
+
+
+class _VisibleText(HTMLParser):
+    """What a player reads. Refuses markup that Telegram would refuse or the bot may not use."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.text = ""
+        self.open: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        assert tag in {"b", "i", "blockquote"}, f"unexpected <{tag}>"
+        assert not attrs
+        self.open.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        assert self.open, f"unexpected </{tag}>"
+        assert self.open.pop() == tag
+
+    def handle_data(self, data: str) -> None:
+        self.text += data
+
+
+def visible(html: str | None) -> str:
+    html = html or ""
+    # HTMLParser reads a stray "<" as text, but Telegram refuses it.
+    assert "<" not in re.sub(r"</?[a-z]+>", "", html), f"unescaped < in {html!r}"
+    parser = _VisibleText()
+    parser.feed(html)
+    parser.close()
+    assert not parser.open, f"unclosed {parser.open}"
+    return parser.text
 
 
 class RecordingSession(BaseSession):
@@ -46,6 +81,8 @@ class RecordingSession(BaseSession):
         timeout: int | None = None,  # noqa: ASYNC109  # aiogram's signature
     ) -> TelegramType:
         self.requests.append(method)
+        if isinstance(method, SendMessage | EditMessageText):
+            visible(method.text)
         result: object
         if isinstance(method, GetMe):
             result = User(id=42, is_bot=True, first_name="Rankrise", username="rankrise_dev_bot")
@@ -93,9 +130,16 @@ def text_update(
     return Update(update_id=next(_update_ids), message=message)
 
 
-def button_update(user_id: int, action: str) -> Update:
-    """A tap on an inline button below one of the bot's messages."""
-    message = Message(message_id=999, date=SENT_AT, chat=Chat(id=user_id, type="private"))
+def button_update(
+    user_id: int, action: str, *, accessible: bool = True, chat_type: str = "private"
+) -> Update:
+    """A tap on an inline button below one of the bot's messages, or one too old to edit."""
+    chat = Chat(id=user_id, type=chat_type)
+    message = (
+        Message(message_id=999, date=SENT_AT, chat=chat)
+        if accessible
+        else InaccessibleMessage(message_id=999, chat=chat)
+    )
     user = User(id=user_id, is_bot=False, first_name="Test")
     callback = CallbackQuery(
         id="1", from_user=user, chat_instance="1", message=message, data=action
@@ -113,7 +157,7 @@ def buttons(method: SendMessage | EditMessageText) -> dict[str, str]:
 
 
 def sent_texts(session: RecordingSession) -> list[tuple[int | str | None, str]]:
-    return [(m.chat_id, m.text) for m in session.requests if isinstance(m, SendMessage)]
+    return [(m.chat_id, visible(m.text)) for m in session.requests if isinstance(m, SendMessage)]
 
 
 @pytest.fixture

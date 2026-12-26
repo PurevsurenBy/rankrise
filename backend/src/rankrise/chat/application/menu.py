@@ -1,0 +1,59 @@
+from rankrise.chat.application.navigation import QUEST, SETTINGS, STATUS
+from rankrise.chat.application.quest import (
+    FindPlayerPort,
+    QuestLogPort,
+    ask_limits,
+    level_line,
+    local_day,
+)
+from rankrise.chat.application.region import ask_region
+from rankrise.chat.application.status import ProfilePort
+from rankrise.chat.domain import voice
+from rankrise.chat.domain.reply import Button, Reply
+from rankrise.identity.api import PlatformAccount, Player
+from rankrise.platform.clock import Clock
+
+
+class MainMenu:
+    """Where everything starts once onboarding is complete."""
+
+    def __init__(
+        self,
+        players: FindPlayerPort,
+        log: QuestLogPort,
+        scores: ProfilePort,
+        build: voice.BuildInfo,
+        clock: Clock,
+    ) -> None:
+        self._players = players
+        self._log = log
+        self._scores = scores
+        self._build = build
+        self._clock = clock
+
+    async def show(self, account: PlatformAccount) -> Reply | None:
+        """The menu, or what onboarding still needs. None to stay silent (not a player)."""
+        player = await self._players.find(account)
+        return None if player is None else await self.of(player)
+
+    async def of(self, player: Player) -> Reply:
+        if not player.timezone_confirmed:
+            return ask_region()
+        today = local_day(player, self._clock)
+        quest = await self._log.on(player.user_id, today)
+        if quest is None:
+            return ask_limits()
+        profile = await self._scores.profile(player.user_id, today)
+        text = voice.main_menu(
+            player.display_name,
+            complete=sum(item.complete for item in quest),
+            tasks=len(quest),
+            level=level_line(profile.level),
+            streak=profile.streak,
+            build=self._build,
+        )
+        rows = (
+            (Button("Daily Quest", QUEST),),
+            (Button("Status", STATUS), Button("Settings", SETTINGS)),
+        )
+        return Reply(text, rows)

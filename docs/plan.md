@@ -23,8 +23,9 @@ Rankrise is an invite-only chat bot that turns daily habits into an RPG.
 Telegram is the first platform. Discord comes later. One person can link both
 platforms to one player.
 
-Access is invite-only. The admin (`ADMIN_TELEGRAM_USER_ID`) sends `/invite` in a
-private chat and gets a link that registers one player and expires after 7 days.
+Access is invite-only. The admin (`ADMIN_TELEGRAM_USER_ID`) opens
+Invite, under Settings or with `/invite`, in a private chat and issues a link that
+registers one player and expires after 7 days.
 Anyone else gets no reply.
 
 ## 2. Architecture
@@ -120,7 +121,9 @@ All domain code reads time through a `Clock` port. Production uses the system
 clock. Dev and tests use a fake clock that can be advanced, either directly in
 tests or with `rankrise dev advance-day`. A player's day runs from local midnight
 to local midnight in their timezone (`DEFAULT_TIMEZONE` until they set one).
-Players pick a city from buttons, after `/start` or with `/timezone`. Chat platforms
+Players pick a region and city from buttons, after `/start`, under Settings or
+with `/timezone`. Every new player must do this first: until then, every other screen
+except Invite and data deletion shows the region menu instead. Chat platforms
 do not share a player's timezone, and asking for their location would give us their
 exact position.
 
@@ -222,6 +225,17 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   and per-platform user tables: game state hangs off `users.id`, registration is
   idempotent, and linking Discord later is a new row, not a migration. Cost: one
   identity lookup per chat event.
+- **Message texts are HTML limited to `<b>`, `<i>` and `<blockquote>`.** The System
+  voice (`chat/domain/voice.py`) writes these tags itself and escapes every value;
+  the Discord adapter will translate them. Rejected a platform-neutral markup layer:
+  it would add code before a second platform needs it. Cost: domain code knows three
+  HTML tags.
+- **One menu tree of inline buttons, without stored state.** `/start` opens the Main
+  Menu, and each screen replaces the one before in the same message. Every screen has
+  one parent (`chat/application/navigation.py`), and buttons carry everything they
+  need. The other commands open their screen directly. Rejected commands as the main
+  interface, and remembering each player's position: buttons need no typing, and old
+  ones survive a restart. Cost: values in buttons already sent must keep their meaning.
 - **PostgreSQL 18, SQLAlchemy 2 async, psycopg 3.** Rejected SQLite and asyncpg:
   psycopg 3 is the one driver both SQLAlchemy and Procrastinate use, so there is
   a single driver and connection string. Cost: integration tests need a real

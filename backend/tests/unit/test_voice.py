@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from rankrise.chat.domain import voice
 
 BUILD = voice.BuildInfo(version="0.1.0", commit="a1b2c3d4e5f6")
@@ -5,20 +7,82 @@ BUILD = voice.BuildInfo(version="0.1.0", commit="a1b2c3d4e5f6")
 
 def test_welcome_new() -> None:
     assert voice.welcome_new("Purev", BUILD, voice.CHOOSE_REGION) == (
-        "▣ RANKRISE // SYSTEM\n"
-        "Signal acquired. Player registered: Purev.\n"
+        "<b>▣ RANKRISE // SYSTEM</b>\n"
+        "Signal acquired. Player registered: <b>Purev</b>.\n"
         "Your day runs on your local time. Select your region.\n"
         "Send /delete at any time to erase your data.\n"
-        "build 0.1.0 (a1b2c3d)"
+        "<i>build 0.1.0 (a1b2c3d)</i>"
     )
+
+
+def test_main_menu() -> None:
+    level = voice.level_line(4, 140, 260)
+    text = voice.main_menu("Purev", complete=1, tasks=4, level=level, streak=3, build=BUILD)
+    assert text == (
+        "<b>▣ RANKRISE // SYSTEM</b>\n"
+        "Signal stable. Player: <b>Purev</b>.\n"
+        "<blockquote>Daily Quest: <b>1 of 4</b> complete\n"
+        "Level <b>4</b> · 140 of 260 XP\n"
+        "Streak: <b>3 days</b></blockquote>\n"
+        "<i>build 0.1.0 (a1b2c3d)</i>"
+    )
+
+
+def test_settings() -> None:
+    local_time = datetime(2026, 12, 25, 20, 5, tzinfo=UTC)
+    assert voice.settings("Asia/Ulaanbaatar", local_time, ["Push-ups", "Squats"]) == (
+        "<b>▣ RANKRISE // SETTINGS</b>\n"
+        "<blockquote>Timezone: <b>Asia/Ulaanbaatar</b>\n"
+        "Local time: <b>20:05</b>\n"
+        "Cannot do: <b>Push-ups, Squats</b></blockquote>\n"
+        "<i>Changes take effect at once.</i>"
+    )
+
+
+def test_daily_quest() -> None:
+    text = voice.daily_quest(
+        [("Walk · 20 min", True), ("Reading · 5 of 15 min", False)],
+        physical=True,
+        level=voice.level_line(4, 140, 260),
+        xp_today=40,
+        streak=3,
+    )
+    assert text == (
+        "<b>▣ RANKRISE // DAILY QUEST</b>\n"
+        "<b>1 of 2</b> complete.\n"
+        "<blockquote>✓ Walk · 20 min\n"
+        "▢ Reading · 5 of 15 min</blockquote>\n"
+        "Level <b>4</b> · 140 of 260 XP · 40 today\n"
+        "Streak: <b>3 days</b>\n"
+        "Select a task to record progress.\n"
+        "<i>Stop any exercise that hurts.\n"
+        "New tasks every Monday. Cannot do one? Open Settings, then Limits.</i>"
+    )
+
+
+def test_status() -> None:
+    stats = [("Strength", 0), ("Vitality", 4)]
+    assert voice.status("Purev", voice.level_line(4, 140, 260), 490, 3, stats) == (
+        "<b>▣ RANKRISE // STATUS</b>\n"
+        "Player: <b>Purev</b>\n"
+        "<blockquote>Level <b>4</b> · 140 of 260 XP\n"
+        "Total: <b>490 XP</b>\n"
+        "Streak: <b>3 days</b></blockquote>\n"
+        "<b>Stats</b>\n"
+        "<blockquote>Strength: <b>0</b>\n"
+        "Vitality: <b>4</b></blockquote>"
+    )
+
+
+def test_values_are_escaped() -> None:
+    assert "<b>&lt;3 &amp; co</b>" in voice.welcome_back("<3 & co", BUILD, voice.STATE_LIMITS)
 
 
 def test_every_message_has_header_and_build_and_no_exclamation_marks() -> None:
     for text in (
         voice.welcome_new("Purev", BUILD, voice.CHOOSE_REGION),
         voice.welcome_back("Purev", BUILD, voice.STATE_LIMITS),
-        voice.welcome_back("Purev", BUILD, voice.ONBOARDED),
     ):
         assert text.startswith(voice.HEADER)
-        assert text.endswith("build 0.1.0 (a1b2c3d)")
+        assert text.endswith("<i>build 0.1.0 (a1b2c3d)</i>")
         assert "!" not in text

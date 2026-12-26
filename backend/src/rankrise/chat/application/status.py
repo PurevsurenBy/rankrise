@@ -1,9 +1,11 @@
 from datetime import date
 from typing import Protocol
 
-from rankrise.chat.application.quest import BACK, FindPlayerPort, level_line, local_day
+from rankrise.chat.application.navigation import MAIN, back
+from rankrise.chat.application.quest import FindPlayerPort, level_line, local_day
+from rankrise.chat.application.region import ask_region
 from rankrise.chat.domain import voice
-from rankrise.chat.domain.reply import Button, Reply
+from rankrise.chat.domain.reply import Reply
 from rankrise.game.api import Profile
 from rankrise.identity.api import PlatformAccount
 from rankrise.platform.clock import Clock
@@ -27,9 +29,11 @@ class StatusMenu:
         player = await self._players.find(account)
         if player is None:
             return None
+        if not player.timezone_confirmed:
+            return ask_region()
         profile = await self._scores.profile(player.user_id, local_day(player, self._clock))
         stats = [(stat.value.capitalize(), profile.stats.get(stat, 0)) for stat in Stat]
         text = voice.status(
             player.display_name, level_line(profile.level), profile.total_xp, profile.streak, stats
         )
-        return Reply(text, ((Button("« Daily Quest", BACK),),))
+        return Reply(text, ((back(MAIN),),))

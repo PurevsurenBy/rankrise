@@ -1,4 +1,5 @@
-from aiogram import Router
+from aiogram import F, Router
+from aiogram.enums import ChatType
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import Message
 
@@ -20,5 +21,5 @@ async def on_start(message: Message, command: CommandObject, start_command: Star
 def build_router() -> Router:
     """A fresh router per dispatcher; aiogram routers attach to only one parent."""
     router = Router(name="start")
-    router.message.register(on_start, CommandStart())
+    router.message.register(on_start, CommandStart(), F.chat.type == ChatType.PRIVATE)
     return router

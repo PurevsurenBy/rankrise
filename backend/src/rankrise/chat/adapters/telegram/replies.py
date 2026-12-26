@@ -5,6 +5,9 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from rankrise.chat.domain.reply import Reply
 
+NOT_MODIFIED = "message is not modified"
+NOT_EDITABLE = ("message can't be edited", "message to edit not found")
+
 
 def _inline_keyboard(reply: Reply) -> InlineKeyboardMarkup | None:
     if not reply.rows:
@@ -25,12 +28,20 @@ async def send(message: Message, reply: Reply | None) -> None:
 
 async def update(callback: CallbackQuery, reply: Reply | None) -> None:
     """Replace the message whose button was pressed, or leave it without a reply."""
-    # Telegram gives no access to very old messages; those cannot be edited.
-    if reply is not None and isinstance(callback.message, Message):
+    message = callback.message
+    if reply is None or message is None:
+        return
+    keyboard = _inline_keyboard(reply)
+    if isinstance(message, Message):
         try:
-            await callback.message.edit_text(reply.text, reply_markup=_inline_keyboard(reply))
+            await message.edit_text(reply.text, reply_markup=keyboard)
         except TelegramBadRequest as exc:
             # A double tap asks for the content the message already has.
-            if "message is not modified" not in exc.message:
+            if NOT_MODIFIED in exc.message:
+                return
+            if not any(reason in exc.message for reason in NOT_EDITABLE):
                 raise
-    await callback.answer()  # stops the loading indicator on the button
+        else:
+            return
+    # Telegram gives no access to very old messages, so the menu continues in a new one.
+    await message.answer(reply.text, reply_markup=keyboard)

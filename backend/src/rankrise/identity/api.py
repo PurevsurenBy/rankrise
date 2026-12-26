@@ -11,7 +11,7 @@ from rankrise.identity.application.delete import (
     DeletionOutcome,
     ReapplyDeletions,
 )
-from rankrise.identity.application.invite import CreateInvite
+from rankrise.identity.application.invite import INVITE_LIFETIME, CreateInvite
 from rankrise.identity.application.register import (
     RegisterPlayer,
     RegistrationOutcome,
@@ -30,6 +30,7 @@ from rankrise.platform.clock import Clock
 
 __all__ = [
     "CONFIRMATION_WINDOW",
+    "INVITE_LIFETIME",
     "DeletionOutcome",
     "Invite",
     "PlatformAccount",

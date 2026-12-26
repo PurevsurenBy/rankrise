@@ -5,9 +5,11 @@ from rankrise.chat.adapters.telegram.processed_updates import (
     SqlUpdateLog,
     build_cleanup_blueprint,
 )
-from rankrise.chat.application.delete import DeleteCommand
-from rankrise.chat.application.invite import InviteCommand
+from rankrise.chat.application.delete import DeleteMenu
+from rankrise.chat.application.invite import InviteMenu
+from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.quest import QuestMenu
+from rankrise.chat.application.settings import SettingsMenu
 from rankrise.chat.application.start import StartCommand
 from rankrise.chat.application.status import StatusMenu
 from rankrise.chat.application.timezone import TimezoneMenu
@@ -16,9 +18,11 @@ from rankrise.chat.domain.voice import BuildInfo
 __all__ = [
     "BuildInfo",
     "Commands",
-    "DeleteCommand",
-    "InviteCommand",
+    "DeleteMenu",
+    "InviteMenu",
+    "MainMenu",
     "QuestMenu",
+    "SettingsMenu",
     "SqlUpdateLog",
     "StartCommand",
     "StatusMenu",

@@ -1,0 +1,21 @@
+"""Where buttons lead. Every screen has one parent, so "« Back" needs no memory of the way in.
+
+Buttons in messages already sent keep working only while these values stay the same.
+"""
+
+from rankrise.chat.domain.reply import Button
+
+MAIN = "menu:main"
+QUEST = "log:quest"
+STATUS = "status:show"
+SETTINGS = "menu:settings"
+LIMITS = "limit:open"
+TIMEZONE = "tz:regions"
+INVITE = "invite:open"
+ISSUE_INVITE = "invite:issue"
+DELETE = "delete:open"
+ERASE = "delete:erase"
+
+
+def back(parent: str) -> Button:
+    return Button("« Back", parent)
