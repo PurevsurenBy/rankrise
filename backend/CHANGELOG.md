@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/PurevsurenBy/rankrise/compare/v0.16.0...v0.17.0) (2026-12-26)
+
+
+### Features
+
+* **quests:** issue Penalty Quests for missed days ([#42](https://github.com/PurevsurenBy/rankrise/issues/42)) ([5958aa3](https://github.com/PurevsurenBy/rankrise/commit/5958aa3bab240c9f2add717234709e1eaeee3e28))
+
 ## [0.16.0](https://github.com/PurevsurenBy/rankrise/compare/v0.15.0...v0.16.0) (2026-12-26)
 
 
