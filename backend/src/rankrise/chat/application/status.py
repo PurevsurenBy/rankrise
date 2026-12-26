@@ -34,6 +34,11 @@ class StatusMenu:
         profile = await self._scores.profile(player.user_id, local_day(player, self._clock))
         stats = [(stat.value.capitalize(), profile.stats.get(stat, 0)) for stat in Stat]
         text = voice.status(
-            player.display_name, level_line(profile.level), profile.total_xp, profile.streak, stats
+            player.display_name,
+            level_line(profile.level),
+            profile.total_xp,
+            stats,
+            streak=profile.streak,
+            paused=profile.paused,
         )
         return Reply(text, ((back(MAIN),),))

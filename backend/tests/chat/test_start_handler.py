@@ -21,6 +21,7 @@ from rankrise.chat.api import (
     InviteMenu,
     MainMenu,
     QuestMenu,
+    RestMenu,
     SettingsMenu,
     StartCommand,
     StatusMenu,
@@ -31,8 +32,10 @@ from rankrise.chat.api import (
 from rankrise.chat.application.quest import add_buttons, fix_buttons
 from rankrise.chat.domain.reply import MAX_PER_ROW, MAX_ROWS
 from rankrise.chat.domain.timezones import REGIONS
+from rankrise.game.application.rest import Rest
 from rankrise.game.application.scores import Scores
 from rankrise.game.domain.awards import CLEAR_SOURCE, Award
+from rankrise.game.domain.rest import Cover
 from rankrise.identity.api import (
     DeletionOutcome,
     Invite,
@@ -168,6 +171,20 @@ class FakeAwards:
         return [award for key, day in self.days.items() if key[0] == user_id for award in day]
 
 
+class FakeRestDays:
+    def __init__(self) -> None:
+        self.days: dict[int, dict[date, Cover]] = {}
+
+    async def covered_days(self, user_id: int) -> Mapping[date, Cover]:
+        return self.days.get(user_id, {})
+
+    async def cover(self, user_id: int, days: Sequence[date], cover: Cover) -> None:
+        self.days.setdefault(user_id, {}).update(dict.fromkeys(days, cover))
+
+    async def uncover_from(self, user_id: int, day: date) -> None:
+        self.days[user_id] = {d: c for d, c in self.days.get(user_id, {}).items() if d < day}
+
+
 class FakeUpdateLog:
     def __init__(self) -> None:
         self.claimed: set[tuple[int, int]] = set()
@@ -208,11 +225,13 @@ def make_dispatcher(
     progress: FakeProgress | None = None,
     clock: FakeClock | None = None,
     invites: FakeCreateInvite | None = None,
+    rest_days: FakeRestDays | None = None,
 ) -> Dispatcher:
     settings = FakeSettings(register)
     clock = clock or FakeClock(NOW)
     tasks = AssignedTasks(exclusions or FakeExclusions())
-    scores = Scores(FakeAwards())
+    awards, rest_days = FakeAwards(), rest_days or FakeRestDays()
+    scores = Scores(awards, rest_days)
     log = QuestLog(tasks, progress or FakeProgress())
     quest = QuestMenu(settings, tasks, log, scores, clock)
     invites = invites or FakeCreateInvite()
@@ -227,6 +246,7 @@ def make_dispatcher(
         timezone=TimezoneMenu(settings, quest, settings_menu, clock),
         quest=quest,
         status=StatusMenu(settings, scores, clock),
+        rest=RestMenu(settings, Rest(rest_days, awards), clock),
     )
     return build_dispatcher(commands, FakeUpdateLog(), before_update)
 
@@ -460,7 +480,7 @@ async def test_onboarding_with_buttons_right_after_start(
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     welcome = session.requests[-1]
     assert isinstance(welcome, SendMessage)
-    assert list(buttons(welcome)) == ["Daily Quest", "Status", "Settings"]
+    assert list(buttons(welcome)) == ["Daily Quest", "Status", "Rest", "Settings"]
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/timezone"))
     assert "Current timezone: Asia/Ulaanbaatar." in sent_texts(session)[-1][1]
     await press("Europe")
@@ -754,12 +774,12 @@ async def test_nothing_comes_before_the_region(bot: Bot, session: RecordingSessi
     regions = buttons_of_last(session)
     assert "Europe" in regions
 
-    for command in ("/quest", "/limits", "/status", "/start"):
+    for command in ("/quest", "/limits", "/status", "/rest", "/start"):
         await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", command))
         assert "Select your region." in sent_texts(session)[-1][1]
         assert buttons_of_last(session) == regions
     day = NOW.date()
-    menus = ("menu:main", "menu:settings", "limit:open", "tz:regions")
+    menus = ("menu:main", "menu:settings", "limit:open", "tz:regions", "rest:open")
     for action in (*menus, "limit:save:0", "limit:toggle:1", "log:quest", f"log:{day}:walk:0:5"):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
         assert buttons_of_last(session) == regions
@@ -842,6 +862,7 @@ async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: Recordin
     screens: dict[str, dict[str, Any]] = {
         "Daily Quest": {"Walk": {}},
         "Status": {},
+        "Rest": {},
         "Settings": {
             "Limits": {},
             "Timezone": {"Europe": {}},
@@ -946,3 +967,64 @@ def test_amounts_and_totals_fit_below_one_message(task: Task) -> None:
         for rows in (add_buttons(item, NOW.date()), fix_buttons(item, NOW.date())):
             assert len(rows) <= MAX_ROWS
             assert max(len(row) for row in rows) <= MAX_PER_ROW
+
+
+async def test_rest_shields_and_sick_mode(bot: Bot, session: RecordingSession) -> None:
+    exclusions, rest_days, clock = FakeExclusions(), FakeRestDays(), FakeClock(NOW)
+    exclusions.keys[1] = []
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, rest_days=rest_days, clock=clock
+    )
+    today = NOW.date()
+
+    async def press(label: str) -> str:
+        return (await tap(dispatcher, bot, session, label)).text or ""
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Today: not covered\nRest shields: 2 of 2 left this week" in await press("Rest")
+    old_buttons = buttons_of_last(session)
+    assert list(old_buttons) == ["Use a rest shield", "Start sick mode", "« Back"]
+
+    assert "Today: rest shield\nRest shields: 1 of 2" in await press("Use a rest shield")
+    assert "Streak: 0 days · paused" in await press("« Back")
+    assert "Streak: 0 days · paused" in await press("Daily Quest")
+    await press("« Back")
+    await press("Rest")
+    assert "Today: not covered\nRest shields: 2 of 2" in await press("Take back the shield")
+
+    assert "Today: sick mode, until 31 December" in await press("Start sick mode")
+    assert list(buttons_of_last(session)) == ["End sick mode", "« Back"]
+    assert len(rest_days.days[1]) == 7
+    assert "Sick mode: up to 7 days" in await press("End sick mode")
+    assert rest_days.days[1] == {}
+
+    # A button in yesterday's message does not cover today.
+    clock.advance(timedelta(days=1))
+    for label in ("Use a rest shield", "Start sick mode"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, old_buttons[label]))
+        shown = session.requests[-1]
+        assert isinstance(shown, EditMessageText)
+        assert "That day is over. Nothing changed." in visible(shown.text)
+    assert rest_days.days[1] == {}
+
+    # Strangers stay unanswered, and an unknown button only shows the screen.
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, f"rest:shield:{today}"))
+    assert isinstance(session.requests[-1], AnswerCallbackQuery)
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "rest:nap"))
+    assert list(buttons_of_last(session)) == ["Use a rest shield", "Start sick mode", "« Back"]
+    assert list(rest_days.days) == [1]
+
+
+async def test_a_cleared_day_needs_no_shield(bot: Bot, session: RecordingSession) -> None:
+    exclusions, progress = FakeExclusions(), FakeProgress()
+    exclusions.keys[1] = []
+    quest = await AssignedTasks(exclusions).on(1, NOW.date()) or ()
+    progress.done[1, NOW.date()] = {task.key: task.target or 1 for task in quest}
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, progress=progress
+    )
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/rest"))
+    assert "Today: quest cleared" in sent_texts(session)[-1][1]
+    assert list(buttons_of_last(session)) == ["Start sick mode", "« Back"]

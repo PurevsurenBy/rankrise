@@ -274,6 +274,7 @@ class QuestMenu:
             level=level_line(settlement.level),
             xp_today=settlement.xp_today,
             streak=settlement.streak,
+            paused=settlement.paused,
             notices=[*([notice] if notice else []), *_level_notices(settlement)],
         )
         return Reply(text, quest_buttons(quest, today))

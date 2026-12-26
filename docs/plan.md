@@ -108,6 +108,8 @@ Import rules, enforced by import-linter in CI:
   full clear). A day's rows are replaced whenever its progress changes, so repeating is
   safe and corrections count. Total XP, level, stats and the streak are
   calculated from them.
+- `rest_days` (M4a): each local day covered by a rest shield or sick mode (`user_id`,
+  `day`, `cover`). Sick mode stores its days in advance and ending it removes those left.
 - `processed_updates` (M2d): the Telegram updates already taken on (`bot_id`,
   `update_id`, `processed_at`). An update is recorded before it is handled, so a
   crash can lose one but never handle it twice. Rows are removed after 7 days.

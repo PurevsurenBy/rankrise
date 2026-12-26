@@ -14,6 +14,7 @@ from rankrise.chat.adapters.telegram.handlers import (
     invite,
     menu,
     quest,
+    rest,
     start,
     status,
     timezone,
@@ -23,6 +24,7 @@ from rankrise.chat.application.delete import DeleteMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.quest import QuestMenu
+from rankrise.chat.application.rest import RestMenu
 from rankrise.chat.application.settings import SettingsMenu
 from rankrise.chat.application.start import StartCommand
 from rankrise.chat.application.status import StatusMenu
@@ -68,6 +70,7 @@ class Commands:
     timezone: TimezoneMenu
     quest: QuestMenu
     status: StatusMenu
+    rest: RestMenu
 
 
 def build_dispatcher(
@@ -83,6 +86,7 @@ def build_dispatcher(
         timezone_menu=commands.timezone,
         quest_menu=commands.quest,
         status_menu=commands.status,
+        rest_menu=commands.rest,
     )
     dispatcher.include_routers(
         start.build_router(),
@@ -92,6 +96,7 @@ def build_dispatcher(
         timezone.build_router(),
         quest.build_router(),
         status.build_router(),
+        rest.build_router(),
     )
     if before_update is not None:
         dispatcher.update.outer_middleware(BeforeUpdateMiddleware(before_update))

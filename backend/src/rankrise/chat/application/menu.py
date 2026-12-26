@@ -1,4 +1,4 @@
-from rankrise.chat.application.navigation import QUEST, SETTINGS, STATUS
+from rankrise.chat.application.navigation import QUEST, REST, SETTINGS, STATUS
 from rankrise.chat.application.quest import (
     FindPlayerPort,
     QuestLogPort,
@@ -50,10 +50,11 @@ class MainMenu:
             tasks=len(quest),
             level=level_line(profile.level),
             streak=profile.streak,
+            paused=profile.paused,
             build=self._build,
         )
         rows = (
             (Button("Daily Quest", QUEST),),
-            (Button("Status", STATUS), Button("Settings", SETTINGS)),
+            (Button("Status", STATUS), Button("Rest", REST), Button("Settings", SETTINGS)),
         )
         return Reply(text, rows)

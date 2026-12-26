@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from rankrise.chat.domain import voice
 
@@ -17,7 +17,9 @@ def test_welcome_new() -> None:
 
 def test_main_menu() -> None:
     level = voice.level_line(4, 140, 260)
-    text = voice.main_menu("Purev", complete=1, tasks=4, level=level, streak=3, build=BUILD)
+    text = voice.main_menu(
+        "Purev", complete=1, tasks=4, level=level, streak=3, paused=False, build=BUILD
+    )
     assert text == (
         "<b>▣ RANKRISE // SYSTEM</b>\n"
         "Signal stable. Player: <b>Purev</b>.\n"
@@ -46,6 +48,7 @@ def test_daily_quest() -> None:
         level=voice.level_line(4, 140, 260),
         xp_today=40,
         streak=3,
+        paused=False,
     )
     assert text == (
         "<b>▣ RANKRISE // DAILY QUEST</b>\n"
@@ -62,7 +65,9 @@ def test_daily_quest() -> None:
 
 def test_status() -> None:
     stats = [("Strength", 0), ("Vitality", 4)]
-    assert voice.status("Purev", voice.level_line(4, 140, 260), 490, 3, stats) == (
+    assert voice.status(
+        "Purev", voice.level_line(4, 140, 260), 490, stats, streak=3, paused=False
+    ) == (
         "<b>▣ RANKRISE // STATUS</b>\n"
         "Player: <b>Purev</b>\n"
         "<blockquote>Level <b>4</b> · 140 of 260 XP\n"
@@ -86,3 +91,32 @@ def test_every_message_has_header_and_build_and_no_exclamation_marks() -> None:
         assert text.startswith(voice.HEADER)
         assert text.endswith("<i>build 0.1.0 (a1b2c3d)</i>")
         assert "!" not in text
+
+
+def test_rest() -> None:
+    text = voice.rest(
+        shield=False,
+        sick_until=None,
+        cleared=False,
+        shields_left=1,
+        shields=2,
+        sick_days_left=0,
+    )
+    assert text == (
+        "<b>▣ RANKRISE // REST</b>\n"
+        "<blockquote>Today: <b>not covered</b>\n"
+        "Rest shields: <b>1 of 2</b> left this week\n"
+        "Sick mode: <b>after your next full clear</b></blockquote>\n"
+        "A covered day does not break your streak.\n"
+        "<i>Shields return every Monday. You can still clear a covered day.</i>"
+    )
+    sick = voice.rest(
+        shield=False,
+        sick_until=date(2027, 1, 1),
+        cleared=False,
+        shields_left=2,
+        shields=2,
+        sick_days_left=7,
+    )
+    assert "Today: <b>sick mode, until 1 January</b>" in sick
+    assert "Sick mode:" not in sick

@@ -9,6 +9,7 @@ from rankrise.chat.application.delete import DeleteMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.quest import QuestMenu
+from rankrise.chat.application.rest import RestMenu
 from rankrise.chat.application.settings import SettingsMenu
 from rankrise.chat.application.start import StartCommand
 from rankrise.chat.application.status import StatusMenu
@@ -22,6 +23,7 @@ __all__ = [
     "InviteMenu",
     "MainMenu",
     "QuestMenu",
+    "RestMenu",
     "SettingsMenu",
     "SqlUpdateLog",
     "StartCommand",
