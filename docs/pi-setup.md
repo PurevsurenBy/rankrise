@@ -116,7 +116,7 @@ docker compose logs -f    # look for "migrate.done" and "telegram.polling"; Ctrl
 
 Send `/start` to the Pi's bot. The first time it registers you ("Player
 registered"); after that it says "Welcome back". The reply ends with the build
-line, e.g. `build 0.2.0 (abc1234)`.
+line, e.g. `build 0.2.0`.
 
 The database lives in the Docker volume `rankrise_postgres-data`. It survives
 restarts, `docker compose down` and new versions; only `docker compose down -v`

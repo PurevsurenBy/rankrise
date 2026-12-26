@@ -65,7 +65,7 @@ NOW = datetime(2026, 12, 25, 12, 5, tzinfo=UTC)
 ADMIN_ID = 1001
 STRANGER_ID = 2002
 ADMIN = PlatformAccount(Provider.TELEGRAM, str(ADMIN_ID))
-BUILD = BuildInfo(version="0.1.0", commit="a1b2c3d4e5")
+BUILD = BuildInfo(version="0.1.0")
 
 
 class FakeRegister:
@@ -305,7 +305,7 @@ async def test_admin_start_registers_and_greets_with_build(
     [(chat_id, text)] = sent_texts(session)
     assert chat_id == ADMIN_ID
     assert "Signal acquired. Player registered: Purev." in text
-    assert text.endswith("build 0.1.0 (a1b2c3d)")
+    assert text.endswith("build 0.1.0")
 
 
 async def test_second_start_welcomes_back(bot: Bot, session: RecordingSession) -> None:
@@ -602,7 +602,7 @@ async def test_recording_progress_until_the_quest_is_cleared(
     assert today == {"walk": 20}
 
     # A complete task can still be fixed.
-    complete = await press("Walk")
+    complete = await press("✓ Walk")
     assert list(buttons(complete)) == ["Fix total", "« Back"]
     totals = await press("Fix total")
     assert "Select the correct total for today." in (totals.text or "")
@@ -670,7 +670,7 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
     assert f"{other.stat.capitalize()}: 1" in status
 
     # Fixing a mistake takes its XP back.
-    for label in ("« Back", "Daily Quest", "Walk", "Fix total", "0"):
+    for label in ("« Back", "Daily Quest", "✓ Walk", "Fix total", "0"):
         await press(label)
     assert "Level 1 · 30 of 50 XP · 30 today" in await press("« Back")
 
@@ -707,8 +707,8 @@ async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingS
     )
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     day = str(NOW.date())
-    [key] = [
-        task.key
+    [(key, name)] = [
+        (task.key, task.name)
         for task in await AssignedTasks(exclusions).on(1, NOW.date()) or ()
         if task.target is None
     ][:1]
@@ -716,7 +716,11 @@ async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingS
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, f"log:{day}:{key}:0:1"))
     assert progress.done[1, NOW.date()] == {key: 1}
     [edited] = [m for m in session.requests[-2:] if isinstance(m, EditMessageText)]
-    assert f"log:{day}:{key}:1:0" in buttons(edited).values()
+    # The ✓ shows that it is done, so a tap that takes it back is no surprise.
+    assert buttons(edited)[f"✓ {name}"] == f"log:{day}:{key}:1:0"
+    undone = await tap(dispatcher, bot, session, f"✓ {name}")
+    assert buttons(undone)[name] == f"log:{day}:{key}:0:1"
+    assert progress.done[1, NOW.date()] == {key: 0}
 
 
 async def test_forged_task_buttons_record_nothing(bot: Bot, session: RecordingSession) -> None:
@@ -1092,6 +1096,7 @@ async def test_clearing_a_penalty_quest(bot: Bot, session: RecordingSession) -> 
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     assert "Penalty Quest: Push-ups · 20, due today" in sent_texts(session)[-1][1]
+    assert buttons_of_last(session)["Penalty Quest"] == "penalty:open"
     quest = await press("Daily Quest")
     assert "🟥 PENALTY QUEST\n▢ Push-ups · 20\nDue today." in quest
     opened = await press("Penalty Quest")
@@ -1109,6 +1114,9 @@ async def test_clearing_a_penalty_quest(bot: Bot, session: RecordingSession) -> 
     quest = await press("« Back")
     assert "🟩 PENALTY QUEST\n✓ Push-ups · 20\nCleared." in quest
     assert "Level 1 · 15 of 50 XP · 15 today" in quest
+    assert "Penalty Quest cleared." in await press("« Back")
+    assert "Penalty Quest" not in buttons_of_last(session)  # nothing left to do there
+    await press("Daily Quest")
 
     # Opening the screen restores XP that a crash right after recording left behind.
     awards.days.clear()

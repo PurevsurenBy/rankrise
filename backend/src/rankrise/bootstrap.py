@@ -121,7 +121,7 @@ async def run_bot(settings: Settings) -> None:
                 fake.offset = await dev_clock.load_offset(engine)
 
             before_update = refresh_dev_clock
-        build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
+        build = BuildInfo(version=settings.app_version)
         player_settings = build_player_settings(session_factory)
         scores = build_scores(session_factory)
         tasks = build_assigned_tasks(session_factory)

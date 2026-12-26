@@ -1,4 +1,4 @@
-from rankrise.chat.application.navigation import QUEST, REST, SETTINGS, STATUS
+from rankrise.chat.application.navigation import PENALTY, QUEST, REST, SETTINGS, STATUS
 from rankrise.chat.application.quest import (
     FindPlayerPort,
     PenaltyPort,
@@ -59,8 +59,9 @@ class MainMenu:
             penalty=penalty_lines(penalty, profile.xp_lost),
             build=self._build,
         )
+        due = penalty is not None and not penalty.complete
         rows = (
-            (Button("Daily Quest", QUEST),),
+            (Button("Daily Quest", QUEST), *([Button("Penalty Quest", PENALTY)] if due else [])),
             (Button("Status", STATUS), Button("Rest", REST), Button("Settings", SETTINGS)),
         )
         return Reply(text, rows)

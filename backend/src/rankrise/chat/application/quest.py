@@ -118,11 +118,14 @@ def _record_action(item: TaskProgress, opens: str, total: int) -> str:
 
 
 def quest_buttons(quest: Sequence[TaskProgress], day: date, *, penalty: bool = False) -> Rows:
-    """One button per task. Tasks that are simply done or not change with a single tap."""
+    """One button per task, with a ✓ once it is complete.
+
+    Tasks that are simply done or not change with a single tap, back and forth.
+    """
     tasks = _task_rows(
         [
             Button(
-                item.task.name,
+                f"✓ {item.task.name}" if item.complete else item.task.name,
                 task_action(item, day)
                 if item.task.target is not None
                 else _record_action(item, task_action(item, day), 0 if item.complete else 1),
