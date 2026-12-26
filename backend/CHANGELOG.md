@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/PurevsurenBy/rankrise/compare/v0.15.0...v0.16.0) (2026-12-26)
+
+
+### Features
+
+* **game:** add rest shields and sick mode ([#40](https://github.com/PurevsurenBy/rankrise/issues/40)) ([a86fcb6](https://github.com/PurevsurenBy/rankrise/commit/a86fcb619d461d4a6793c95f4f38413e212ec2ae))
+
 ## [0.15.0](https://github.com/PurevsurenBy/rankrise/compare/v0.14.0...v0.15.0) (2026-12-26)
 
 
