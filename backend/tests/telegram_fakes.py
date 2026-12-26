@@ -29,6 +29,8 @@ from aiogram.types import (
     User,
 )
 
+from rankrise.chat.domain.reply import MAX_PER_ROW, MAX_ROWS
+
 _update_ids = count(1)  # Telegram never reuses an update ID
 
 SENT_AT = datetime(2026, 12, 13, tzinfo=UTC)
@@ -83,6 +85,13 @@ class RecordingSession(BaseSession):
         self.requests.append(method)
         if isinstance(method, SendMessage | EditMessageText):
             visible(method.text)
+            markup = method.reply_markup
+            if isinstance(markup, InlineKeyboardMarkup):
+                assert len(markup.inline_keyboard) <= MAX_ROWS
+                assert max(len(row) for row in markup.inline_keyboard) <= MAX_PER_ROW
+                # Telegram refuses longer button data.
+                data = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+                assert max(len(text.encode()) for text in data) <= 64
         result: object
         if isinstance(method, GetMe):
             result = User(id=42, is_bot=True, first_name="Rankrise", username="rankrise_dev_bot")

@@ -28,6 +28,9 @@ from rankrise.chat.api import (
     build_dispatcher,
     run_polling,
 )
+from rankrise.chat.application.quest import add_buttons, fix_buttons
+from rankrise.chat.domain.reply import MAX_PER_ROW, MAX_ROWS
+from rankrise.chat.domain.timezones import REGIONS
 from rankrise.game.application.scores import Scores
 from rankrise.game.domain.awards import CLEAR_SOURCE, Award
 from rankrise.identity.api import (
@@ -40,6 +43,7 @@ from rankrise.identity.api import (
     RegistrationResult,
 )
 from rankrise.platform.clock import FakeClock
+from rankrise.quests.api import CATALOG, Task, TaskProgress
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
 from tests.telegram_fakes import (
@@ -432,6 +436,7 @@ async def test_onboarding_with_buttons_right_after_start(
     assert "Berlin · 13:05" in buttons(await press("Europe"))
     assert "Asia" in buttons(await press("« Back"))
     await press("Asia")
+    await press("Later ›")
     done = await press("Ulaanbaatar · 20:05")
 
     assert "Timezone set: Ulaanbaatar. Local time 20:05." in (done.text or "")
@@ -482,12 +487,15 @@ async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) ->
     menu = session.requests[-1]
     assert isinstance(menu, SendMessage)
     assert "Marked: 4 of up to 4." in visible(menu.text)
-    # A fifth mark changes nothing until another one is removed.
-    edits = [m for m in session.requests if isinstance(m, EditMessageText)]
-    await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(menu)["▢ Journal"]))
-    assert [m for m in session.requests if isinstance(m, EditMessageText)] == edits
-    for label in ("✕ Walk", "▢ Journal", "Confirm"):
-        await tap(dispatcher, bot, session, label)
+    # A fifth mark is refused until another one is removed, which may be on another page.
+    await tap(dispatcher, bot, session, "More ›")
+    refused = await tap(dispatcher, bot, session, "▢ Journal")
+    assert "Marked: 4 of up to 4.\nPush-ups, Squats, Walk, Water\nLimit reached." in (
+        refused.text or ""
+    )
+    assert "▢ Journal" in buttons(refused)  # still on its page
+    for label in ("More ›", "✕ Walk", "More ›", "▢ Journal", "Confirm"):
+        assert "Limit reached." not in ((await tap(dispatcher, bot, session, label)).text or "")
     assert exclusions.keys[1] == ["push_ups", "squats", "water", "journal"]
 
 
@@ -800,7 +808,7 @@ async def test_a_message_that_cannot_be_edited_is_replaced(
 
     monkeypatch.setattr(Message, "edit_text", refuse)
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Asia"))
-    assert "Ulaanbaatar · 20:05" in buttons_of_last(session)
+    assert "Tbilisi · 16:05" in buttons_of_last(session)
     assert len(sent_texts(session)) == 3
 
 
@@ -823,7 +831,7 @@ async def test_buttons_are_answered_first_and_work_without_an_answer(
 
     monkeypatch.setattr(CallbackQuery, "answer", refuse)
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Asia"))
-    assert "Ulaanbaatar · 20:05" in buttons_of_last(session)
+    assert "Tbilisi · 16:05" in buttons_of_last(session)
 
 
 async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: RecordingSession) -> None:
@@ -878,3 +886,63 @@ async def test_menus_wait_for_the_limits(bot: Bot, session: RecordingSession) ->
         assert "Confirm" in buttons_of_last(session)
         await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
         assert isinstance(session.requests[-1], AnswerCallbackQuery)
+
+
+async def test_every_city_and_task_is_on_some_page(bot: Bot, session: RecordingSession) -> None:
+    dispatcher = make_dispatcher(FakeRegister())
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    for region, cities in REGIONS.items():
+        shown = buttons(await tap(dispatcher, bot, session, region))
+        assert "‹ Earlier" not in shown
+        listed = dict(shown)
+        while "Later ›" in shown:
+            shown = buttons(await tap(dispatcher, bot, session, "Later ›"))
+            assert "‹ Earlier" in shown
+            listed |= shown
+        assert {f"tz:set:{city.timezone}" for city in cities} <= set(listed.values())
+        if "‹ Earlier" in shown:
+            await tap(dispatcher, bot, session, "‹ Earlier")
+        await tap(dispatcher, bot, session, "« Back")
+
+    await tap(dispatcher, bot, session, "Europe")
+    first = buttons(await tap(dispatcher, bot, session, "Berlin · 13:05"))
+    second = buttons(await tap(dispatcher, bot, session, "More ›"))
+    assert {f"▢ {task.name}" for task in CATALOG} <= first.keys() | second.keys()
+    assert buttons(await tap(dispatcher, bot, session, "More ›")).keys() == first.keys()
+
+
+async def test_marks_survive_turning_the_page(bot: Bot, session: RecordingSession) -> None:
+    exclusions = FakeExclusions()
+    dispatcher = make_dispatcher(FakeRegister(region_set=True), exclusions=exclusions)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    for label in ("▢ Squats", "More ›", "▢ Journal", "More ›"):
+        marked = await tap(dispatcher, bot, session, label)
+    assert "Marked: 2 of up to 4.\nSquats, Journal" in (marked.text or "")
+    assert "✕ Squats" in buttons(marked)
+    assert exclusions.keys == {}
+    await tap(dispatcher, bot, session, "Confirm")
+    assert exclusions.keys == {1: ["squats", "journal"]}
+
+
+async def test_buttons_sent_before_there_were_pages_still_work(
+    bot: Bot, session: RecordingSession
+) -> None:
+    dispatcher = make_dispatcher(FakeRegister(region_set=True))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "limit:toggle:3"))
+    assert {"✕ Push-ups", "✕ Squats", "▢ Walk"} <= buttons_of_last(session).keys()
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Asia"))
+    assert "Later ›" in buttons_of_last(session)
+    # A page that does not exist shows one that does.
+    for action in ("limit:toggle:99:3", "tz:region:Asia:99", "tz:region:Asia:x"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+        assert "« Back" in buttons_of_last(session)
+
+
+@pytest.mark.parametrize("task", CATALOG, ids=lambda task: task.key)
+def test_amounts_and_totals_fit_below_one_message(task: Task) -> None:
+    for done in TaskProgress(task).choices:
+        item = TaskProgress(task, done)
+        for rows in (add_buttons(item, NOW.date()), fix_buttons(item, NOW.date())):
+            assert len(rows) <= MAX_ROWS
+            assert max(len(row) for row in rows) <= MAX_PER_ROW

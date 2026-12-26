@@ -177,10 +177,18 @@ def limits_after_timezone(city: str, local_time: datetime) -> str:
     return "\n".join([HEADER, confirmation, STATE_LIMITS])
 
 
-def state_limits(excluded: int, allowed: int) -> str:
-    return "\n".join(
-        [_header("LIMITS"), STATE_LIMITS, f"Marked: {_bold(excluded)} of up to {allowed}."]
-    )
+def state_limits(excluded: Sequence[str], allowed: int, *, full: bool = False) -> str:
+    """Names the marked tasks, because some may be on another page."""
+    lines = [
+        _header("LIMITS"),
+        STATE_LIMITS,
+        f"Marked: {_bold(len(excluded))} of up to {allowed}.",
+    ]
+    if excluded:
+        lines.append(_quote([escape(", ".join(excluded))]))
+    if full:
+        lines.append("Limit reached. Remove a mark to add another.")
+    return "\n".join(lines)
 
 
 def level_line(level: int, xp: int, xp_to_next: int) -> str:

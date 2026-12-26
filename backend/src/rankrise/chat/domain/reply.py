@@ -12,6 +12,9 @@ class Button:
 
 type Rows = tuple[tuple[Button, ...], ...]
 
+MAX_ROWS = 4  # below one message, so that it stays readable on a phone
+MAX_PER_ROW = 3
+
 
 @dataclass(frozen=True, slots=True)
 class Reply:
@@ -31,3 +34,9 @@ def in_rows(buttons: Sequence[Button], size: int) -> Rows:
 
 def in_pairs(buttons: Sequence[Button]) -> Rows:
     return in_rows(buttons, 2)
+
+
+def in_pages(rows: Rows) -> tuple[Rows, ...]:
+    """Split a long menu. Every page leaves room for a last row to move around with."""
+    size = MAX_ROWS - 1
+    return tuple(rows[i : i + size] for i in range(0, len(rows), size))
