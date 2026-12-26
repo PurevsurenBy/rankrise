@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.identity.adapters.orm import IdentityRow, InviteRow, UserRow
-from rankrise.identity.domain.model import Invite, PlatformAccount, Player
+from rankrise.identity.domain.model import Invite, PlatformAccount, Player, Provider
 
 
 def _to_player(row: UserRow) -> Player:
@@ -41,6 +41,17 @@ async def _insert_player(
 class SqlPlayerRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
+
+    async def with_timezone(self) -> list[Player]:
+        """Every player who has picked their timezone."""
+        async with self._session_factory() as session:
+            rows = await session.scalars(select(UserRow).where(UserRow.timezone_confirmed))
+            return [_to_player(row) for row in rows]
+
+    async def accounts(self, user_id: int) -> list[PlatformAccount]:
+        async with self._session_factory() as session:
+            rows = await session.scalars(select(IdentityRow).where(IdentityRow.user_id == user_id))
+            return [PlatformAccount(Provider(row.provider), row.external_id) for row in rows]
 
     async def find_by_account(self, account: PlatformAccount) -> Player | None:
         async with self._session_factory() as session:

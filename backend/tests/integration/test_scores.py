@@ -51,3 +51,27 @@ async def test_settling_repeating_correcting_and_deleting(engine: AsyncEngine) -
     async with sessions() as session, session.begin():
         await session.execute(delete(UserRow).where(UserRow.id == anna))
     assert (await scores.profile(anna, TODAY)).total_xp == 0
+
+
+async def test_a_cleared_penalty_earns_xp_next_to_the_daily_quest(engine: AsyncEngine) -> None:
+    sessions = db.create_session_factory(engine)
+    scores = build_scores(sessions)
+    async with sessions() as session, session.begin():
+        user = UserRow(display_name="Test", timezone="UTC", created_at=SystemClock().now())
+        session.add(user)
+
+    await scores.settle(user.id, TODAY, [TaskResult("walk", "vitality", 20, 20), HALF[1]])
+    assert await scores.settle_penalty(user.id, TODAY, cleared=True) is None
+    assert await scores.settle_penalty(user.id, TODAY, cleared=True) is None  # counts once
+    settled = await scores.settle(user.id, TODAY, HALF)  # leaves the penalty's XP alone
+    assert (settled.xp_today, settled.level.xp) == (30, 30)
+    assert (await scores.profile(user.id, TODAY)).stats == {}
+
+    await scores.settle_penalty(user.id, TODAY, cleared=False)
+    assert (await scores.profile(user.id, TODAY)).total_xp == 15
+    await scores.settle(user.id, TODAY - timedelta(days=1), DONE[:1])  # 60 XP: 75 in all
+    await scores.settle(user.id, TODAY - timedelta(days=1), [TaskResult("walk", "v", 10, 20)])
+    await scores.settle(user.id, TODAY - timedelta(days=2), [TaskResult("walk", "v", 10, 20)])
+    reached = await scores.settle_penalty(user.id, TODAY, cleared=True)  # 45 and 15 more
+    assert reached is not None
+    assert (reached.number, reached.xp) == (2, 10)

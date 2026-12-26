@@ -13,6 +13,7 @@ from rankrise.chat.adapters.telegram.handlers import (
     delete,
     invite,
     menu,
+    penalty,
     quest,
     rest,
     start,
@@ -23,6 +24,7 @@ from rankrise.chat.adapters.telegram.processed_updates import SkipDuplicatesMidd
 from rankrise.chat.application.delete import DeleteMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
+from rankrise.chat.application.penalty import PenaltyMenu
 from rankrise.chat.application.quest import QuestMenu
 from rankrise.chat.application.rest import RestMenu
 from rankrise.chat.application.settings import SettingsMenu
@@ -69,6 +71,7 @@ class Commands:
     delete: DeleteMenu
     timezone: TimezoneMenu
     quest: QuestMenu
+    penalty: PenaltyMenu
     status: StatusMenu
     rest: RestMenu
 
@@ -85,6 +88,7 @@ def build_dispatcher(
         delete_menu=commands.delete,
         timezone_menu=commands.timezone,
         quest_menu=commands.quest,
+        penalty_menu=commands.penalty,
         status_menu=commands.status,
         rest_menu=commands.rest,
     )
@@ -95,6 +99,7 @@ def build_dispatcher(
         delete.build_router(),
         timezone.build_router(),
         quest.build_router(),
+        penalty.build_router(),
         status.build_router(),
         rest.build_router(),
     )
@@ -107,9 +112,13 @@ def build_dispatcher(
     return dispatcher
 
 
+def create_bot(token: str) -> Bot:
+    return Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+
+
 async def run_polling(token: str, dispatcher: Dispatcher) -> None:
     """Long polling until SIGINT or SIGTERM."""
-    bot = Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot = create_bot(token)
     try:
         me = await bot.get_me()
         log.info("telegram.polling", username=me.username)

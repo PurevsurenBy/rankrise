@@ -1,6 +1,7 @@
 """Composition root: the only module that wires adapters from several contexts together."""
 
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import structlog
 from alembic import command
@@ -16,16 +17,21 @@ from rankrise.chat.api import (
     DeleteMenu,
     InviteMenu,
     MainMenu,
+    PenaltyMenu,
+    PenaltyReminder,
     QuestMenu,
     RestMenu,
     SettingsMenu,
+    SqlSentReminders,
     SqlUpdateLog,
     StartCommand,
     StatusMenu,
     TimezoneMenu,
     build_cleanup_blueprint,
     build_dispatcher,
+    build_reminder_blueprint,
     run_polling,
+    telegram_sender,
 )
 from rankrise.game.api import build_rest, build_scores
 from rankrise.identity.api import (
@@ -38,13 +44,21 @@ from rankrise.identity.api import (
     build_register_player,
     build_tombstone_cleanup_blueprint,
     forget_old_tombstones,
+    load_accounts,
+    load_players_with_timezone,
     load_tombstones,
 )
 from rankrise.platform import backup, db, dev_clock, heartbeat
 from rankrise.platform.clock import Clock, FakeClock, SystemClock
 from rankrise.platform.config import Settings
 from rankrise.platform.jobs import create_job_app
-from rankrise.quests.api import build_assigned_tasks, build_quest_log
+from rankrise.quests.api import (
+    build_assigned_tasks,
+    build_end_of_day,
+    build_end_of_day_blueprint,
+    build_penalty_quests,
+    build_quest_log,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -112,8 +126,9 @@ async def run_bot(settings: Settings) -> None:
         scores = build_scores(session_factory)
         tasks = build_assigned_tasks(session_factory)
         quest_log = build_quest_log(session_factory)
-        quest = QuestMenu(player_settings, tasks, quest_log, scores, clock)
-        main_menu = MainMenu(player_settings, quest_log, scores, build, clock)
+        penalties = build_penalty_quests(session_factory)
+        quest = QuestMenu(player_settings, tasks, quest_log, scores, penalties, clock)
+        main_menu = MainMenu(player_settings, quest_log, scores, penalties, build, clock)
         settings_menu = SettingsMenu(player_settings, tasks, create_invite.allowed, clock)
         commands = Commands(
             start=StartCommand(register, quest, main_menu, build),
@@ -123,6 +138,7 @@ async def run_bot(settings: Settings) -> None:
             delete=DeleteMenu(delete_player),
             timezone=TimezoneMenu(player_settings, quest, settings_menu, clock),
             quest=quest,
+            penalty=PenaltyMenu(player_settings, penalties, scores, clock),
             status=StatusMenu(player_settings, scores, clock),
             rest=RestMenu(player_settings, build_rest(session_factory), clock),
         )
@@ -150,6 +166,54 @@ async def purge_deletion_tombstones(settings: Settings) -> None:
         await engine.dispose()
 
 
+async def close_days(settings: Settings) -> None:
+    """Close the days that are over in each player's timezone."""
+    engine = db.create_engine(settings.database_url)
+    try:
+        now = (await build_clock(settings, engine)).now()
+        session_factory = db.create_session_factory(engine)
+        end_of_day = build_end_of_day(session_factory, build_scores(session_factory))
+        for player in await load_players_with_timezone(session_factory):
+            today = now.astimezone(ZoneInfo(player.timezone)).date()
+            try:
+                await end_of_day.close_until(player.user_id, today)
+            except Exception:
+                # One player's trouble must not hold up the others; the next run tries again.
+                log.exception("end_of_day.failed", user_id=player.user_id)
+    finally:
+        await engine.dispose()
+
+
+async def send_reminders(settings: Settings) -> None:
+    """Tell players in the morning about a Penalty Quest that is due."""
+    if settings.telegram_bot_token is None:
+        log.info("reminders.skipped", reason="TELEGRAM_BOT_TOKEN is not set")
+        return
+    engine = db.create_engine(settings.database_url)
+    try:
+        clock = await build_clock(settings, engine)
+        session_factory = db.create_session_factory(engine)
+        async with telegram_sender(settings.telegram_bot_token.get_secret_value()) as send:
+            reminder = PenaltyReminder(
+                build_penalty_quests(session_factory),
+                build_scores(session_factory),
+                SqlSentReminders(session_factory),
+                send,
+                clock,
+            )
+            for player in await load_players_with_timezone(session_factory):
+                for account in await load_accounts(session_factory, player.user_id):
+                    if account.provider is not Provider.TELEGRAM:
+                        continue
+                    try:
+                        await reminder.remind(player, account)
+                    except Exception:
+                        # As above: the others still get theirs, and the next run tries again.
+                        log.exception("reminders.failed", user_id=player.user_id)
+    finally:
+        await engine.dispose()
+
+
 def job_app(settings: Settings) -> App:
     return create_job_app(
         settings.database_url,
@@ -160,6 +224,8 @@ def job_app(settings: Settings) -> App:
             "identity": build_tombstone_cleanup_blueprint(
                 lambda: purge_deletion_tombstones(settings)
             ),
+            "quests": build_end_of_day_blueprint(lambda: close_days(settings)),
+            "reminders": build_reminder_blueprint(lambda: send_reminders(settings)),
         },
     )
 

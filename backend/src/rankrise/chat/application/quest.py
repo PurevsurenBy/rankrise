@@ -3,7 +3,15 @@ from datetime import date
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
-from rankrise.chat.application.navigation import LIMITS, MAIN, QUEST, SETTINGS, TIMEZONE, back
+from rankrise.chat.application.navigation import (
+    LIMITS,
+    MAIN,
+    PENALTY,
+    QUEST,
+    SETTINGS,
+    TIMEZONE,
+    back,
+)
 from rankrise.chat.application.region import ask_region
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import MAX_PER_ROW, Button, Reply, Rows, in_pages, in_pairs, in_rows
@@ -41,6 +49,10 @@ class QuestLogPort(Protocol):
     async def on(self, user_id: int, day: date) -> tuple[TaskProgress, ...] | None: ...
 
     async def record(self, user_id: int, day: date, task_key: str, done: int) -> bool: ...
+
+
+class PenaltyPort(Protocol):
+    async def on(self, user_id: int, day: date) -> TaskProgress | None: ...
 
 
 class ScoresPort(Protocol):
@@ -97,44 +109,49 @@ def ask_limits(
     return Reply(text, limit_buttons(excluded, parent, page))
 
 
-def _task_action(item: TaskProgress, day: date, choice: str = "") -> str:
-    return f"{LOG_PREFIX}{day}:{item.task.key}{choice}"
+def task_action(item: TaskProgress, day: date) -> str:
+    return f"{LOG_PREFIX}{day}:{item.task.key}"
 
 
-def _record_action(item: TaskProgress, day: date, total: int) -> str:
-    return _task_action(item, day, f":{item.done}:{total}")
+def _record_action(item: TaskProgress, opens: str, total: int) -> str:
+    return f"{opens}:{item.done}:{total}"
 
 
-def quest_buttons(quest: Sequence[TaskProgress], day: date) -> Rows:
+def quest_buttons(quest: Sequence[TaskProgress], day: date, *, penalty: bool = False) -> Rows:
     """One button per task. Tasks that are simply done or not change with a single tap."""
     tasks = _task_rows(
         [
             Button(
                 item.task.name,
-                _task_action(item, day)
+                task_action(item, day)
                 if item.task.target is not None
-                else _record_action(item, day, 0 if item.complete else 1),
+                else _record_action(item, task_action(item, day), 0 if item.complete else 1),
             )
             for item in quest
         ]
     )
-    return (*tasks, (back(MAIN),))
+    # The tasks can take three of the four rows, so the penalty shares the last one.
+    extra = (Button("Penalty Quest", PENALTY),) if penalty else ()
+    return (*tasks, (*extra, back(MAIN)))
 
 
-def add_buttons(item: TaskProgress, day: date) -> Rows:
-    """What can still be added, and a way to fix what was."""
+def add_buttons(item: TaskProgress, opens: str) -> Rows:
+    """What can still be added, and a way to fix what was.
+
+    `opens` is the action that opens the task. Its other actions start with it.
+    """
     amounts = [
-        Button(f"+{total - item.done}", _record_action(item, day, total))
+        Button(f"+{total - item.done}", _record_action(item, opens, total))
         for total in item.choices
         if total > item.done
     ]
-    fix = [Button("Fix total", _task_action(item, day, f":{FIX}"))] if item.done else []
+    fix = [Button("Fix total", f"{opens}:{FIX}")] if item.done else []
     return (*in_rows(amounts, MAX_PER_ROW), (*fix, back(QUEST)))
 
 
-def fix_buttons(item: TaskProgress, day: date) -> Rows:
-    totals = [Button(str(total), _record_action(item, day, total)) for total in item.choices]
-    return (*in_rows(totals, MAX_PER_ROW), (back(_task_action(item, day)),))
+def fix_buttons(item: TaskProgress, opens: str) -> Rows:
+    totals = [Button(str(total), _record_action(item, opens, total)) for total in item.choices]
+    return (*in_rows(totals, MAX_PER_ROW), (back(opens),))
 
 
 def local_day(player: Player, clock: Clock) -> date:
@@ -143,6 +160,18 @@ def local_day(player: Player, clock: Clock) -> date:
 
 def level_line(level: Level) -> str:
     return voice.level_line(level.number, level.xp, level.xp_to_next)
+
+
+def penalty_lines(penalty: TaskProgress | None, xp_lost: int, *, block: bool = False) -> list[str]:
+    """What yesterday's Penalty Quest cost if it failed, and the one due today.
+
+    The one due today is a single line, or a block of its own.
+    """
+    lines = [voice.penalty_failed(xp_lost)] if xp_lost else []
+    if penalty is not None:
+        show = voice.penalty_block if block else voice.penalty_line
+        lines.append(show(penalty.summary, complete=penalty.complete))
+    return lines
 
 
 def _level_notices(settlement: Settlement) -> list[str]:
@@ -161,12 +190,14 @@ class QuestMenu:
         tasks: AssignedTasksPort,
         log: QuestLogPort,
         scores: ScoresPort,
+        penalties: PenaltyPort,
         clock: Clock,
     ) -> None:
         self._players = players
         self._tasks = tasks
         self._log = log
         self._scores = scores
+        self._penalties = penalties
         self._clock = clock
 
     async def is_ready(self, player: Player) -> bool:
@@ -233,7 +264,7 @@ class QuestMenu:
         if not choice:
             return self._task(item, today)
         if choice == FIX:
-            return Reply(voice.fix_total(item.summary), fix_buttons(item, today))
+            return Reply(voice.fix_total(item.summary), fix_buttons(item, task_action(item, today)))
         shown, _, total = choice.partition(":")
         if shown == str(item.done):
             if not total.isdecimal() or not await self._log.record(
@@ -251,7 +282,7 @@ class QuestMenu:
     @staticmethod
     def _task(item: TaskProgress, today: date, notices: Sequence[str] = ()) -> Reply:
         text = voice.add_progress(item.summary, complete=item.complete, notices=notices)
-        return Reply(text, add_buttons(item, today))
+        return Reply(text, add_buttons(item, task_action(item, today)))
 
     async def _settle(
         self, player: Player, today: date, quest: Sequence[TaskProgress]
@@ -268,6 +299,7 @@ class QuestMenu:
             return ask_limits()
         # Settling here too repairs XP that a crash right after recording left behind.
         settlement = await self._settle(player, today, quest)
+        penalty = None if settlement.covered else await self._penalties.on(player.user_id, today)
         text = voice.daily_quest(
             [(item.summary, item.complete) for item in quest],
             physical=any(item.task.physical for item in quest),
@@ -275,9 +307,10 @@ class QuestMenu:
             xp_today=settlement.xp_today,
             streak=settlement.streak,
             paused=settlement.paused,
+            penalty=penalty_lines(penalty, settlement.xp_lost, block=True),
             notices=[*([notice] if notice else []), *_level_notices(settlement)],
         )
-        return Reply(text, quest_buttons(quest, today))
+        return Reply(text, quest_buttons(quest, today, penalty=penalty is not None))
 
     async def _limits(
         self,

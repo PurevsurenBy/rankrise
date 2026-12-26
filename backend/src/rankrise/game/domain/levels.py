@@ -22,3 +22,11 @@ def level_at(total_xp: int) -> Level:
         xp -= needed
         number += 1
     return Level(number, xp, needed)
+
+
+PENALTY_SHARE = 0.5
+
+
+def penalty_xp(total_xp: int) -> int:
+    """What a failed Penalty Quest takes: a share of the current level, never the level itself."""
+    return int(level_at(total_xp).xp * PENALTY_SHARE)

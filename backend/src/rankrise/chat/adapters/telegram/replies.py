@@ -1,5 +1,6 @@
 """Sends platform-neutral replies as Telegram messages with inline buttons."""
 
+from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -24,6 +25,11 @@ async def send(message: Message, reply: Reply | None) -> None:
     """Answer a message, or stay silent without a reply."""
     if reply is not None:
         await message.answer(reply.text, reply_markup=_inline_keyboard(reply))
+
+
+async def send_to(bot: Bot, chat_id: int, reply: Reply) -> None:
+    """Write to a player who has not just written to the bot."""
+    await bot.send_message(chat_id, reply.text, reply_markup=_inline_keyboard(reply))
 
 
 async def update(callback: CallbackQuery, reply: Reply | None) -> None:

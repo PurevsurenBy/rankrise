@@ -6,15 +6,20 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.game.adapters.orm import RestDayRow, XpAwardRow
-from rankrise.game.domain.awards import CLEAR_SOURCE, Award
+from rankrise.game.domain.awards import (
+    CLEAR_SOURCE,
+    PENALTY_CLEAR_SOURCE,
+    PENALTY_SOURCE,
+    Award,
+)
 from rankrise.game.domain.rest import Cover
 
 
-async def _total_xp(session: AsyncSession, user_id: int) -> int:
-    total = await session.scalar(
-        select(func.coalesce(func.sum(XpAwardRow.xp), 0)).where(XpAwardRow.user_id == user_id)
-    )
-    return int(total or 0)
+async def _total_xp(session: AsyncSession, user_id: int, through: date | None = None) -> int:
+    query = select(func.sum(XpAwardRow.xp)).where(XpAwardRow.user_id == user_id)
+    if through is not None:
+        query = query.where(XpAwardRow.day <= through)
+    return int(await session.scalar(query) or 0)
 
 
 class SqlAwardRepository:
@@ -22,14 +27,23 @@ class SqlAwardRepository:
         self._session_factory = session_factory
 
     async def replace_day(
-        self, user_id: int, day: date, awards: Sequence[Award]
+        self, user_id: int, day: date, awards: Sequence[Award], *, penalty: bool = False
     ) -> tuple[int, int]:
+        replaced = (
+            XpAwardRow.source == PENALTY_CLEAR_SOURCE
+            if penalty
+            else XpAwardRow.source.not_in((PENALTY_SOURCE, PENALTY_CLEAR_SOURCE))
+        )
         async with self._session_factory() as session, session.begin():
             # Two quick taps are handled at the same time: let one finish before the other.
             await session.execute(select(func.pg_advisory_xact_lock(user_id)))
             before = await _total_xp(session, user_id)
             await session.execute(
-                delete(XpAwardRow).where(XpAwardRow.user_id == user_id, XpAwardRow.day == day)
+                delete(XpAwardRow).where(
+                    XpAwardRow.user_id == user_id,
+                    XpAwardRow.day == day,
+                    replaced,
+                )
             )
             session.add_all(
                 XpAwardRow(
@@ -40,9 +54,31 @@ class SqlAwardRepository:
             await session.flush()
             return before, await _total_xp(session, user_id)
 
-    async def total_xp(self, user_id: int) -> int:
+    async def total_xp(self, user_id: int, through: date | None = None) -> int:
         async with self._session_factory() as session:
-            return await _total_xp(session, user_id)
+            return await _total_xp(session, user_id, through)
+
+    async def xp_earned(self, user_id: int, day: date) -> int:
+        async with self._session_factory() as session:
+            earned = await session.scalar(
+                select(func.sum(XpAwardRow.xp)).where(
+                    XpAwardRow.user_id == user_id, XpAwardRow.day == day, XpAwardRow.xp > 0
+                )
+            )
+            return int(earned or 0)
+
+    async def take_xp(self, user_id: int, day: date, xp: int) -> None:
+        async with self._session_factory() as session, session.begin():
+            await session.execute(
+                insert(XpAwardRow)
+                .values(user_id=user_id, day=day, source=PENALTY_SOURCE, xp=-xp)
+                .on_conflict_do_nothing()
+            )
+
+    async def xp_taken(self, user_id: int, day: date) -> int:
+        async with self._session_factory() as session:
+            row = await session.get(XpAwardRow, (user_id, day, PENALTY_SOURCE))
+            return 0 if row is None else -row.xp
 
     async def stats(self, user_id: int) -> Mapping[str, int]:
         async with self._session_factory() as session:

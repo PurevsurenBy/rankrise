@@ -19,7 +19,7 @@ class RestDayRow(Base):
 
 
 class XpAwardRow(Base):
-    """XP for one task, or for the full clear, of a player's local day."""
+    """XP for a task, full clear or penalty of a local day, or taken for a failed penalty."""
 
     __tablename__ = "xp_awards"
 
