@@ -8,6 +8,7 @@ from rankrise.chat.domain.reply import Button
 MAIN = "menu:main"
 QUEST = "log:quest"
 STATUS = "status:show"
+REST = "rest:open"
 SETTINGS = "menu:settings"
 LIMITS = "limit:open"
 TIMEZONE = "tz:regions"

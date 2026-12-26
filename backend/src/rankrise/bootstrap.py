@@ -17,6 +17,7 @@ from rankrise.chat.api import (
     InviteMenu,
     MainMenu,
     QuestMenu,
+    RestMenu,
     SettingsMenu,
     SqlUpdateLog,
     StartCommand,
@@ -26,7 +27,7 @@ from rankrise.chat.api import (
     build_dispatcher,
     run_polling,
 )
-from rankrise.game.api import build_scores
+from rankrise.game.api import build_rest, build_scores
 from rankrise.identity.api import (
     PlatformAccount,
     Provider,
@@ -123,6 +124,7 @@ async def run_bot(settings: Settings) -> None:
             timezone=TimezoneMenu(player_settings, quest, settings_menu, clock),
             quest=quest,
             status=StatusMenu(player_settings, scores, clock),
+            rest=RestMenu(player_settings, build_rest(session_factory), clock),
         )
         dispatcher = build_dispatcher(commands, SqlUpdateLog(session_factory, clock), before_update)
         await run_polling(token.get_secret_value(), dispatcher)

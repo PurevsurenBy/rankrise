@@ -68,4 +68,6 @@ def test_awards_fit_the_quest_catalog() -> None:
 )
 def test_streak_counts_consecutive_clears(cleared_days_ago: list[int], expected: int) -> None:
     today = date(2027, 1, 1)
-    assert streak({today - timedelta(days=ago) for ago in cleared_days_ago}, today) == expected
+    assert (
+        streak({today - timedelta(days=ago) for ago in cleared_days_ago}, set(), today) == expected
+    )

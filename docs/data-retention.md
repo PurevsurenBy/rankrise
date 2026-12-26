@@ -12,7 +12,7 @@ and game history. It does not store message contents beyond what a command needs
 | Container logs | 14 days | Docker log rotation on the host |
 | `ai_usage` (token counts and cost per AI call) | 12 months | Monthly cleanup job |
 | Invite codes | Indefinitely | Not removed; they hold no personal data |
-| Quest and XP history | While the account exists | Removed by `/delete` |
+| Quest and XP history, and the days covered by rest shields or sick mode | While the account exists | Removed by `/delete` |
 | Deletion tombstones (salted hashes) | 120 days | Daily cleanup job; they must outlive the backups |
 | Backups | 90 days | Cloudflare R2 lifecycle rule (see `plan.md`, Operations) |
 
@@ -21,7 +21,7 @@ and game history. It does not store message contents beyond what a command needs
 A player can send `/delete` at any time. After a confirmation step:
 
 1. Every row belonging to the player is removed **immediately**: user, identities,
-   quests, progress, XP, stats, titles and AI usage.
+   quests, progress, XP, stats, rest and sick days, titles and AI usage.
 2. A **salted hash** of each of their platform IDs (for example
    `sha256(DELETION_HASH_SALT + "telegram:" + external_id)`) is stored in
    `deletion_tombstones`, with the deletion time. The raw ID is not kept.

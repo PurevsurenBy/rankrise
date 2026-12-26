@@ -6,7 +6,7 @@ single "<" in a player's name would make Telegram refuse the whole message.
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html import escape
 
 
@@ -25,6 +25,7 @@ def _quote(lines: Iterable[str]) -> str:
 HEADER = _header("SYSTEM")
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
+DAY_OVER = "That day is over. Nothing changed."
 QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
 
 
@@ -61,7 +62,7 @@ def welcome_back(name: str, build: BuildInfo, next_step: str) -> str:
 
 
 def main_menu(
-    name: str, *, complete: int, tasks: int, level: str, streak: int, build: BuildInfo
+    name: str, *, complete: int, tasks: int, level: str, streak: int, paused: bool, build: BuildInfo
 ) -> str:
     """`level` is a finished line from this module."""
     progress = f"Daily Quest: {_bold(f'{complete} of {tasks}')} complete"
@@ -69,7 +70,7 @@ def main_menu(
         [
             HEADER,
             f"Signal stable. Player: {_bold(name)}.",
-            _quote([progress, level, streak_line(streak)]),
+            _quote([progress, level, streak_line(streak, paused=paused)]),
             build.line(),
         ]
     )
@@ -199,8 +200,9 @@ def level_reached(level: int) -> str:
     return _bold(f"Level {level} reached.")
 
 
-def streak_line(days: int) -> str:
-    return f"Streak: {_bold(f'{days} {"day" if days == 1 else "days"}')}"
+def streak_line(days: int, *, paused: bool) -> str:
+    line = f"Streak: {_bold(f'{days} {"day" if days == 1 else "days"}')}"
+    return f"{line} · paused" if paused else line
 
 
 def daily_quest(
@@ -210,6 +212,7 @@ def daily_quest(
     level: str,
     xp_today: int,
     streak: int,
+    paused: bool,
     notices: Sequence[str] = (),
 ) -> str:
     """The quest with each task's progress and whether it is complete.
@@ -226,8 +229,8 @@ def daily_quest(
     checklist = (f"{'✓' if done else '▢'} {escape(summary)}" for summary, done in tasks)
     lines = [_header("DAILY QUEST"), *notices, status, _quote(checklist)]
     lines.append(f"{level} · {xp_today} today")
-    if streak:
-        lines.append(streak_line(streak))
+    if streak or paused:
+        lines.append(streak_line(streak, paused=paused))
     hints = ["New tasks every Monday. Cannot do one? Open Settings, then Limits."]
     if complete < len(tasks):
         lines.append("Select a task to record progress.")
@@ -249,14 +252,63 @@ def fix_total(summary: str) -> str:
 
 
 def status(
-    name: str, level: str, total_xp: int, streak: int, stats: Sequence[tuple[str, int]]
+    name: str,
+    level: str,
+    total_xp: int,
+    stats: Sequence[tuple[str, int]],
+    *,
+    streak: int,
+    paused: bool,
 ) -> str:
     return "\n".join(
         [
             _header("STATUS"),
             f"Player: {_bold(name)}",
-            _quote([level, f"Total: {_bold(f'{total_xp} XP')}", streak_line(streak)]),
+            _quote(
+                [
+                    level,
+                    f"Total: {_bold(f'{total_xp} XP')}",
+                    streak_line(streak, paused=paused),
+                ]
+            ),
             "<b>Stats</b>",
             _quote(f"{escape(stat)}: {_bold(points)}" for stat, points in stats),
+        ]
+    )
+
+
+def rest(
+    *,
+    shield: bool,
+    sick_until: date | None,
+    cleared: bool,
+    shields_left: int,
+    shields: int,
+    sick_days_left: int,
+    notice: str | None = None,
+) -> str:
+    """What covers today and what is left. `notice` is a finished line from this module."""
+    if sick_until is not None:
+        today = f"sick mode, until {sick_until.day} {sick_until:%B}"
+    elif shield:
+        today = "rest shield"
+    else:
+        today = "quest cleared" if cleared else "not covered"
+    lines = [
+        f"Today: {_bold(today)}",
+        f"Rest shields: {_bold(f'{shields_left} of {shields}')} left this week",
+    ]
+    if sick_until is None:
+        available = f"up to {sick_days_left} {'day' if sick_days_left == 1 else 'days'}"
+        lines.append(
+            f"Sick mode: {_bold(available if sick_days_left else 'after your next full clear')}"
+        )
+    return "\n".join(
+        [
+            _header("REST"),
+            *([notice] if notice else []),
+            _quote(lines),
+            "A covered day does not break your streak.",
+            "<i>Shields return every Monday. You can still clear a covered day.</i>",
         ]
     )
