@@ -233,9 +233,10 @@ Each entry gives the choice, the main alternatives rejected and the reason.
 - **One menu tree of inline buttons, without stored state.** `/start` opens the Main
   Menu, and each screen replaces the one before in the same message. Every screen has
   one parent (`chat/application/navigation.py`), and buttons carry everything they
-  need. The other commands open their screen directly. Rejected commands as the main
-  interface, and remembering each player's position: buttons need no typing, and old
-  ones survive a restart. Cost: values in buttons already sent must keep their meaning.
+  need. A message has at most four rows of three buttons; longer lists have pages. The
+  other commands open their screen directly. Rejected commands as the main interface,
+  and remembering each player's position: buttons need no typing, and old ones survive
+  a restart. Cost: values in buttons already sent must keep their meaning.
 - **PostgreSQL 18, SQLAlchemy 2 async, psycopg 3.** Rejected SQLite and asyncpg:
   psycopg 3 is the one driver both SQLAlchemy and Procrastinate use, so there is
   a single driver and connection string. Cost: integration tests need a real

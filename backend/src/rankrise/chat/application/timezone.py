@@ -5,7 +5,7 @@ from rankrise.chat.application.quest import QuestMenu, limit_buttons
 from rankrise.chat.application.region import REGION, ask_region
 from rankrise.chat.application.settings import SettingsMenu
 from rankrise.chat.domain import voice
-from rankrise.chat.domain.reply import Button, Reply, in_pairs
+from rankrise.chat.domain.reply import Button, Reply, in_pages, in_pairs
 from rankrise.chat.domain.timezones import REGIONS, cities_by_time, find_city
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
@@ -50,7 +50,9 @@ class TimezoneMenu:
             return await self._cities(account, action.removeprefix(REGION))
         return await self._set(account, action.removeprefix(SET))
 
-    async def _cities(self, account: PlatformAccount, region: str) -> Reply | None:
+    async def _cities(self, account: PlatformAccount, choice: str) -> Reply | None:
+        """`choice` is <region>:<page>, or only <region> for the first page."""
+        region, _, number = choice.partition(":")
         if region not in REGIONS or await self._settings.find(account) is None:
             return None
         now = self._clock.now()
@@ -58,7 +60,14 @@ class TimezoneMenu:
             Button(f"{city.name} · {city.local_time(now):%H:%M}", SET + city.timezone)
             for city in cities_by_time(region, now)
         ]
-        return Reply(voice.choose_city(region), (*in_pairs(buttons), (back(TIMEZONE),)))
+        pages = in_pages(in_pairs(buttons))
+        page = min(int(number), len(pages) - 1) if number.isdecimal() else 0
+        way = [back(TIMEZONE)]
+        if page > 0:
+            way.insert(0, Button("‹ Earlier", f"{REGION}{region}:{page - 1}"))
+        if page + 1 < len(pages):
+            way.append(Button("Later ›", f"{REGION}{region}:{page + 1}"))
+        return Reply(voice.choose_city(region), (*pages[page], tuple(way)))
 
     async def _set(self, account: PlatformAccount, timezone: str) -> Reply | None:
         city = find_city(timezone)
