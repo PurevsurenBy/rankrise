@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/PurevsurenBy/rankrise/compare/v0.17.0...v0.17.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **chat:** make menus show what is due and done ([#44](https://github.com/PurevsurenBy/rankrise/issues/44)) ([35e3b71](https://github.com/PurevsurenBy/rankrise/commit/35e3b71cd8cf69e251114af6cfc4ff28917b36e2))
+
 ## [0.17.0](https://github.com/PurevsurenBy/rankrise/compare/v0.16.0...v0.17.0) (2026-12-26)
 
 
