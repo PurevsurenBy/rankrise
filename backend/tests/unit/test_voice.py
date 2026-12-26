@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 
 from rankrise.chat.domain import voice
 
-BUILD = voice.BuildInfo(version="0.1.0", commit="a1b2c3d4e5f6")
+BUILD = voice.BuildInfo(version="0.1.0")
 
 
 def test_welcome_new() -> None:
@@ -10,8 +10,8 @@ def test_welcome_new() -> None:
         "<b>▣ RANKRISE // SYSTEM</b>\n"
         "Signal acquired. Player registered: <b>Purev</b>.\n"
         "Your day runs on your local time. Select your region.\n"
-        "Send /delete at any time to erase your data.\n"
-        "<i>build 0.1.0 (a1b2c3d)</i>"
+        "You can erase your data at any time in Settings.\n"
+        "<i>build 0.1.0</i>"
     )
 
 
@@ -26,7 +26,7 @@ def test_main_menu() -> None:
         "<blockquote>Daily Quest: <b>1 of 4</b> complete\n"
         "Level <b>4</b> · 140 of 260 XP\n"
         "Streak: <b>3 days</b></blockquote>\n"
-        "<i>build 0.1.0 (a1b2c3d)</i>"
+        "<i>build 0.1.0</i>"
     )
 
 
@@ -89,7 +89,7 @@ def test_every_message_has_header_and_build_and_no_exclamation_marks() -> None:
         voice.welcome_back("Purev", BUILD, voice.STATE_LIMITS),
     ):
         assert text.startswith(voice.HEADER)
-        assert text.endswith("<i>build 0.1.0 (a1b2c3d)</i>")
+        assert text.endswith("<i>build 0.1.0</i>")
         assert "!" not in text
 
 
@@ -108,6 +108,7 @@ def test_rest() -> None:
         "Rest shields: <b>1 of 2</b> left this week\n"
         "Sick mode: <b>after your next full clear</b></blockquote>\n"
         "A covered day does not break your streak and brings no Penalty Quest.\n"
+        "Covering today also lifts a Penalty Quest due today.\n"
         "<i>Shields return every Monday. You can still clear a covered day.</i>"
     )
     sick = voice.rest(

@@ -38,10 +38,9 @@ QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
 @dataclass(frozen=True, slots=True)
 class BuildInfo:
     version: str
-    commit: str
 
     def line(self) -> str:
-        return f"<i>build {self.version} ({self.commit[:7]})</i>"
+        return f"<i>build {self.version}</i>"
 
 
 def welcome_new(name: str, build: BuildInfo, next_step: str) -> str:
@@ -50,7 +49,7 @@ def welcome_new(name: str, build: BuildInfo, next_step: str) -> str:
             HEADER,
             f"Signal acquired. Player registered: {_bold(name)}.",
             next_step,
-            "Send /delete at any time to erase your data.",
+            "You can erase your data at any time in Settings.",
             build.line(),
         ]
     )
@@ -371,6 +370,7 @@ def rest(
             *([notice] if notice else []),
             _quote(lines),
             "A covered day does not break your streak and brings no Penalty Quest.",
+            "Covering today also lifts a Penalty Quest due today.",
             "<i>Shields return every Monday. You can still clear a covered day.</i>",
         ]
     )
