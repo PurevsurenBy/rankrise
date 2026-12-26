@@ -20,6 +20,7 @@ from rankrise.chat.api import (
     DeleteMenu,
     InviteMenu,
     MainMenu,
+    PenaltyMenu,
     QuestMenu,
     RestMenu,
     SettingsMenu,
@@ -29,12 +30,12 @@ from rankrise.chat.api import (
     build_dispatcher,
     run_polling,
 )
-from rankrise.chat.application.quest import add_buttons, fix_buttons
+from rankrise.chat.application.quest import add_buttons, fix_buttons, task_action
 from rankrise.chat.domain.reply import MAX_PER_ROW, MAX_ROWS
 from rankrise.chat.domain.timezones import REGIONS
 from rankrise.game.application.rest import Rest
 from rankrise.game.application.scores import Scores
-from rankrise.game.domain.awards import CLEAR_SOURCE, Award
+from rankrise.game.domain.awards import CLEAR_SOURCE, PENALTY_CLEAR_SOURCE, Award
 from rankrise.game.domain.rest import Cover
 from rankrise.identity.api import (
     DeletionOutcome,
@@ -47,8 +48,10 @@ from rankrise.identity.api import (
 )
 from rankrise.platform.clock import FakeClock
 from rankrise.quests.api import CATALOG, Task, TaskProgress
+from rankrise.quests.application.penalty import PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
+from rankrise.quests.domain.penalty import Penalty
 from tests.telegram_fakes import (
     RecordingSession,
     button_update,
@@ -146,16 +149,31 @@ class FakeProgress:
 class FakeAwards:
     def __init__(self) -> None:
         self.days: dict[tuple[int, date], Sequence[Award]] = {}
+        self.taken: dict[tuple[int, date], int] = {}
 
     async def replace_day(
-        self, user_id: int, day: date, awards: Sequence[Award]
+        self, user_id: int, day: date, awards: Sequence[Award], *, penalty: bool = False
     ) -> tuple[int, int]:
         before = await self.total_xp(user_id)
-        self.days[user_id, day] = awards
+        kept = [
+            award
+            for award in self.days.get((user_id, day), ())
+            if (award.source == PENALTY_CLEAR_SOURCE) != penalty
+        ]
+        self.days[user_id, day] = [*kept, *awards]
         return before, await self.total_xp(user_id)
 
-    async def total_xp(self, user_id: int) -> int:
+    async def xp_earned(self, user_id: int, day: date) -> int:
+        return sum(award.xp for award in self.days.get((user_id, day), ()))
+
+    async def total_xp(self, user_id: int, through: date | None = None) -> int:
         return sum(award.xp for award in self._of(user_id))
+
+    async def take_xp(self, user_id: int, day: date, xp: int) -> None:
+        self.taken[user_id, day] = xp
+
+    async def xp_taken(self, user_id: int, day: date) -> int:
+        return self.taken.get((user_id, day), 0)
 
     async def stats(self, user_id: int) -> Mapping[str, int]:
         return Counter(award.stat for award in self._of(user_id) if award.stat is not None)
@@ -183,6 +201,26 @@ class FakeRestDays:
 
     async def uncover_from(self, user_id: int, day: date) -> None:
         self.days[user_id] = {d: c for d, c in self.days.get(user_id, {}).items() if d < day}
+
+
+class FakePenalties:
+    def __init__(self) -> None:
+        self.due: dict[tuple[int, date], Penalty] = {}
+
+    async def load(self, user_id: int, day: date) -> Penalty | None:
+        return self.due.get((user_id, day))
+
+    async def issue(self, user_id: int, day: date, penalty: Penalty) -> None:
+        raise NotImplementedError
+
+    async def replace(self, user_id: int, day: date, penalty: Penalty) -> None:
+        self.due[user_id, day] = penalty
+
+    async def closed_through(self, user_id: int) -> date | None:
+        raise NotImplementedError
+
+    async def close(self, user_id: int, day: date) -> None:
+        raise NotImplementedError
 
 
 class FakeUpdateLog:
@@ -226,16 +264,19 @@ def make_dispatcher(
     clock: FakeClock | None = None,
     invites: FakeCreateInvite | None = None,
     rest_days: FakeRestDays | None = None,
+    awards: FakeAwards | None = None,
+    penalties: FakePenalties | None = None,
 ) -> Dispatcher:
     settings = FakeSettings(register)
     clock = clock or FakeClock(NOW)
     tasks = AssignedTasks(exclusions or FakeExclusions())
-    awards, rest_days = FakeAwards(), rest_days or FakeRestDays()
+    awards, rest_days = awards or FakeAwards(), rest_days or FakeRestDays()
+    penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
     scores = Scores(awards, rest_days)
     log = QuestLog(tasks, progress or FakeProgress())
-    quest = QuestMenu(settings, tasks, log, scores, clock)
+    quest = QuestMenu(settings, tasks, log, scores, penalty_quests, clock)
     invites = invites or FakeCreateInvite()
-    main_menu = MainMenu(settings, log, scores, BUILD, clock)
+    main_menu = MainMenu(settings, log, scores, penalty_quests, BUILD, clock)
     settings_menu = SettingsMenu(settings, tasks, invites.allowed, clock)
     commands = Commands(
         start=StartCommand(register, quest, main_menu, BUILD),
@@ -245,6 +286,7 @@ def make_dispatcher(
         delete=DeleteMenu(delete or FakeDelete()),
         timezone=TimezoneMenu(settings, quest, settings_menu, clock),
         quest=quest,
+        penalty=PenaltyMenu(settings, penalty_quests, scores, clock),
         status=StatusMenu(settings, scores, clock),
         rest=RestMenu(settings, Rest(rest_days, awards), clock),
     )
@@ -779,7 +821,7 @@ async def test_nothing_comes_before_the_region(bot: Bot, session: RecordingSessi
         assert "Select your region." in sent_texts(session)[-1][1]
         assert buttons_of_last(session) == regions
     day = NOW.date()
-    menus = ("menu:main", "menu:settings", "limit:open", "tz:regions", "rest:open")
+    menus = ("menu:main", "menu:settings", "limit:open", "tz:regions", "rest:open", "penalty:open")
     for action in (*menus, "limit:save:0", "limit:toggle:1", "log:quest", f"log:{day}:walk:0:5"):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
         assert buttons_of_last(session) == regions
@@ -964,7 +1006,8 @@ async def test_buttons_sent_before_there_were_pages_still_work(
 def test_amounts_and_totals_fit_below_one_message(task: Task) -> None:
     for done in TaskProgress(task).choices:
         item = TaskProgress(task, done)
-        for rows in (add_buttons(item, NOW.date()), fix_buttons(item, NOW.date())):
+        opens = task_action(item, NOW.date())
+        for rows in (add_buttons(item, opens), fix_buttons(item, opens)):
             assert len(rows) <= MAX_ROWS
             assert max(len(row) for row in rows) <= MAX_PER_ROW
 
@@ -1028,3 +1071,95 @@ async def test_a_cleared_day_needs_no_shield(bot: Bot, session: RecordingSession
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/rest"))
     assert "Today: quest cleared" in sent_texts(session)[-1][1]
     assert list(buttons_of_last(session)) == ["Start sick mode", "« Back"]
+
+
+async def test_clearing_a_penalty_quest(bot: Bot, session: RecordingSession) -> None:
+    exclusions, penalties, clock = FakeExclusions(), FakePenalties(), FakeClock(NOW)
+    exclusions.keys[1] = []
+    today = NOW.date()
+    penalties.due[1, today] = Penalty("push_ups", 20)
+    awards = FakeAwards()
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True),
+        exclusions=exclusions,
+        penalties=penalties,
+        awards=awards,
+        clock=clock,
+    )
+
+    async def press(label: str) -> str:
+        return (await tap(dispatcher, bot, session, label)).text or ""
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Penalty Quest: Push-ups · 20, due today" in sent_texts(session)[-1][1]
+    quest = await press("Daily Quest")
+    assert "🟥 PENALTY QUEST\n▢ Push-ups · 20\nDue today." in quest
+    opened = await press("Penalty Quest")
+    assert "lose half of the XP earned in your current level" in opened
+    assert "Clearing it earns 15 XP." in opened
+    assert "Stop any exercise that hurts." in opened
+    old_button = buttons_of_last(session)["+5"]
+
+    for _ in range(2):  # a double tap counts once
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, old_button))
+    assert penalties.due[1, today].done == 5
+    assert "Select the correct total" in await press("Fix total")
+    assert "Push-ups · 5 of 20" in await press("« Back")
+    assert "Penalty lifted. 15 XP earned." in await press("+15")
+    quest = await press("« Back")
+    assert "🟩 PENALTY QUEST\n✓ Push-ups · 20\nCleared." in quest
+    assert "Level 1 · 15 of 50 XP · 15 today" in quest
+
+    # Opening the screen restores XP that a crash right after recording left behind.
+    awards.days.clear()
+    await press("Penalty Quest")
+    assert "Level 1 · 15 of 50 XP" in await press("« Back")
+
+    # Fixing a mistake takes the XP back, until the penalty is cleared again.
+    for label in ("Penalty Quest", "Fix total", "0"):
+        await press(label)
+    assert "Level 1 · 0 of 50 XP · 0 today" in await press("« Back")
+    await press("Penalty Quest")
+    await press("+20")
+
+    # A button in yesterday's message does not count for today's penalty.
+    clock.advance(timedelta(days=1))
+    penalties.due[1, today + timedelta(days=1)] = Penalty("squats", 30)
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, old_button))
+    shown = session.requests[-1]
+    assert isinstance(shown, EditMessageText)
+    assert "That day is over. Nothing changed." in visible(shown.text)
+    assert penalties.due[1, today + timedelta(days=1)].done == 0
+
+
+async def test_rest_hides_a_penalty_and_a_failed_one_is_reported(
+    bot: Bot, session: RecordingSession
+) -> None:
+    exclusions, penalties = FakeExclusions(), FakePenalties()
+    rest_days, awards = FakeRestDays(), FakeAwards()
+    exclusions.keys[1] = []
+    today = NOW.date()
+    penalties.due[1, today] = Penalty("push_ups", 20)
+    rest_days.days[1] = {today: Cover.SHIELD}
+    awards.taken[1, today - timedelta(days=1)] = 12
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True),
+        exclusions=exclusions,
+        rest_days=rest_days,
+        awards=awards,
+        penalties=penalties,
+    )
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    for command in ("/start", "/quest"):
+        await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", command))
+        text = sent_texts(session)[-1][1]
+        assert "Penalty Quest failed yesterday. 12 XP removed." in text
+        assert "due today" not in text.lower()
+        assert "Penalty Quest" not in buttons_of_last(session)
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "penalty:open"))
+    shown = session.requests[-1]
+    assert isinstance(shown, EditMessageText)
+    assert "No Penalty Quest is due today." in visible(shown.text)
+
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, "penalty:open"))
+    assert isinstance(session.requests[-1], AnswerCallbackQuery)

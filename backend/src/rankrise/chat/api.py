@@ -5,10 +5,17 @@ from rankrise.chat.adapters.telegram.processed_updates import (
     SqlUpdateLog,
     build_cleanup_blueprint,
 )
+from rankrise.chat.adapters.telegram.reminders import (
+    SqlSentReminders,
+    build_reminder_blueprint,
+    telegram_sender,
+)
 from rankrise.chat.application.delete import DeleteMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
+from rankrise.chat.application.penalty import PenaltyMenu
 from rankrise.chat.application.quest import QuestMenu
+from rankrise.chat.application.reminder import PenaltyReminder
 from rankrise.chat.application.rest import RestMenu
 from rankrise.chat.application.settings import SettingsMenu
 from rankrise.chat.application.start import StartCommand
@@ -22,14 +29,19 @@ __all__ = [
     "DeleteMenu",
     "InviteMenu",
     "MainMenu",
+    "PenaltyMenu",
+    "PenaltyReminder",
     "QuestMenu",
     "RestMenu",
     "SettingsMenu",
+    "SqlSentReminders",
     "SqlUpdateLog",
     "StartCommand",
     "StatusMenu",
     "TimezoneMenu",
     "build_cleanup_blueprint",
     "build_dispatcher",
+    "build_reminder_blueprint",
     "run_polling",
+    "telegram_sender",
 ]

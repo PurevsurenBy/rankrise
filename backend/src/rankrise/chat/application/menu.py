@@ -1,10 +1,12 @@
 from rankrise.chat.application.navigation import QUEST, REST, SETTINGS, STATUS
 from rankrise.chat.application.quest import (
     FindPlayerPort,
+    PenaltyPort,
     QuestLogPort,
     ask_limits,
     level_line,
     local_day,
+    penalty_lines,
 )
 from rankrise.chat.application.region import ask_region
 from rankrise.chat.application.status import ProfilePort
@@ -22,12 +24,14 @@ class MainMenu:
         players: FindPlayerPort,
         log: QuestLogPort,
         scores: ProfilePort,
+        penalties: PenaltyPort,
         build: voice.BuildInfo,
         clock: Clock,
     ) -> None:
         self._players = players
         self._log = log
         self._scores = scores
+        self._penalties = penalties
         self._build = build
         self._clock = clock
 
@@ -44,6 +48,7 @@ class MainMenu:
         if quest is None:
             return ask_limits()
         profile = await self._scores.profile(player.user_id, today)
+        penalty = None if profile.covered else await self._penalties.on(player.user_id, today)
         text = voice.main_menu(
             player.display_name,
             complete=sum(item.complete for item in quest),
@@ -51,6 +56,7 @@ class MainMenu:
             level=level_line(profile.level),
             streak=profile.streak,
             paused=profile.paused,
+            penalty=penalty_lines(penalty, profile.xp_lost),
             build=self._build,
         )
         rows = (

@@ -110,6 +110,15 @@ Import rules, enforced by import-linter in CI:
   calculated from them.
 - `rest_days` (M4a): each local day covered by a rest shield or sick mode (`user_id`,
   `day`, `cover`). Sick mode stores its days in advance and ending it removes those left.
+- `penalty_quests` (M4b): the Penalty Quest due on a local day (`user_id`, `day`,
+  `task_key`, `target`, `done`). XP lost by failing one is a negative row in `xp_awards`.
+- `closed_days` (M4b): the last local day (`through`) the end-of-day job closed for each
+  player. The job runs a minute after every quarter of an hour, because every timezone's
+  midnight falls on one. Every step can be repeated, and after downtime it closes the
+  days it missed.
+- `sent_reminders` (M4b): the local days on which a player was told in the morning that a
+  Penalty Quest is due (`user_id`, `day`). The worker sends these messages itself; only
+  the bot process polls.
 - `processed_updates` (M2d): the Telegram updates already taken on (`bot_id`,
   `update_id`, `processed_at`). An update is recorded before it is handled, so a
   crash can lose one but never handle it twice. Rows are removed after 7 days.

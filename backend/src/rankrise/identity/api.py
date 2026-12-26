@@ -46,6 +46,8 @@ __all__ = [
     "build_register_player",
     "build_tombstone_cleanup_blueprint",
     "forget_old_tombstones",
+    "load_accounts",
+    "load_players_with_timezone",
     "load_tombstones",
 ]
 
@@ -94,3 +96,15 @@ async def forget_old_tombstones(
 
 def build_player_settings(session_factory: async_sessionmaker[AsyncSession]) -> PlayerSettings:
     return PlayerSettings(SqlPlayerRepository(session_factory))
+
+
+async def load_players_with_timezone(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> list[Player]:
+    return await SqlPlayerRepository(session_factory).with_timezone()
+
+
+async def load_accounts(
+    session_factory: async_sessionmaker[AsyncSession], user_id: int
+) -> list[PlatformAccount]:
+    return await SqlPlayerRepository(session_factory).accounts(user_id)

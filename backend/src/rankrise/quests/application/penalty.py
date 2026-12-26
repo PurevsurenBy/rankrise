@@ -1,0 +1,105 @@
+from datetime import date, timedelta
+from typing import Protocol
+
+from rankrise.quests.application.tasks import AssignedTasks
+from rankrise.quests.domain.penalty import Penalty, pick_penalty
+from rankrise.quests.domain.progress import TaskProgress
+
+DAY = timedelta(days=1)
+
+
+class PenaltyRepository(Protocol):
+    async def load(self, user_id: int, day: date) -> Penalty | None:
+        """The Penalty Quest due by the end of this day."""
+        ...
+
+    async def issue(self, user_id: int, day: date, penalty: Penalty) -> None:
+        """Do nothing if the day has one already."""
+        ...
+
+    async def replace(self, user_id: int, day: date, penalty: Penalty) -> None: ...
+
+    async def closed_through(self, user_id: int) -> date | None:
+        """The last day that was closed, or None if none was yet."""
+        ...
+
+    async def close(self, user_id: int, day: date) -> None: ...
+
+
+class DayRecords(Protocol):
+    """What the game context knows about a player's days."""
+
+    async def is_cleared(self, user_id: int, day: date) -> bool: ...
+
+    async def is_covered(self, user_id: int, day: date) -> bool: ...
+
+    async def take_penalty_xp(self, user_id: int, day: date) -> None:
+        """Take XP for a failed Penalty Quest. Repeating it takes nothing more."""
+        ...
+
+
+class PenaltyQuests:
+    """The Penalty Quest a player has to clear today, if any."""
+
+    def __init__(self, tasks: AssignedTasks, repository: PenaltyRepository) -> None:
+        self._tasks = tasks
+        self._repository = repository
+
+    async def on(self, user_id: int, day: date) -> TaskProgress | None:
+        penalty = await self._repository.load(user_id, day)
+        if penalty is None:
+            return None
+        excluded = await self._tasks.exclusions(user_id) or ()
+        if not penalty.progress.complete and penalty.task_key in {task.key for task in excluded}:
+            # Excluded since it was issued, e.g. after an injury: give another one.
+            penalty = pick_penalty(await self._tasks.on(user_id, day) or (), excluded)
+            await self._repository.replace(user_id, day, penalty)
+        return penalty.progress
+
+    async def record(self, user_id: int, day: date, done: int) -> bool:
+        """Set the total. False if there is no Penalty Quest or the amount does not fit."""
+        progress = await self.on(user_id, day)
+        if progress is None or done not in progress.choices:
+            return False
+        penalty = Penalty(progress.task.key, progress.full, done)
+        await self._repository.replace(user_id, day, penalty)
+        return True
+
+
+class EndOfDay:
+    """Closes a player's days once they are over. Safe to repeat after a crash at any point."""
+
+    def __init__(
+        self, tasks: AssignedTasks, repository: PenaltyRepository, records: DayRecords
+    ) -> None:
+        self._tasks = tasks
+        self._repository = repository
+        self._records = records
+
+    async def close_until(self, user_id: int, today: date) -> None:
+        closed = await self._repository.closed_through(user_id)
+        if closed is None:
+            # The first day is free: it may have started minutes before midnight. Without
+            # an answer about limits there is no quest yet, and so nothing to close.
+            if await self._tasks.exclusions(user_id) is not None:
+                await self._repository.close(user_id, today)
+            return
+        day = closed + DAY
+        while day < today:
+            await self._close(user_id, day, today)
+            await self._repository.close(user_id, day)
+            day += DAY
+
+    async def _close(self, user_id: int, day: date, today: date) -> None:
+        if await self._records.is_covered(user_id, day):
+            return
+        due = await self._repository.load(user_id, day)
+        if due is not None and not due.progress.complete:
+            await self._records.take_penalty_xp(user_id, day)
+        # After downtime, the time for a penalty of an older day has already passed.
+        if day + DAY != today or await self._records.is_cleared(user_id, day):
+            return
+        assigned = await self._tasks.on(user_id, today)
+        if assigned is not None:
+            excluded = await self._tasks.exclusions(user_id) or ()
+            await self._repository.issue(user_id, today, pick_penalty(assigned, excluded))

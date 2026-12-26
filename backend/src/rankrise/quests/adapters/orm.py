@@ -31,3 +31,28 @@ class TaskProgressRow(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     task_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     done: Mapped[int]
+
+
+class PenaltyQuestRow(Base):
+    """A Penalty Quest due by the end of a local day."""
+
+    __tablename__ = "penalty_quests"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    task_key: Mapped[str] = mapped_column(String(64))
+    target: Mapped[int]
+    done: Mapped[int]
+
+
+class ClosedDaysRow(Base):
+    """How far the end-of-day job got with a player's days."""
+
+    __tablename__ = "closed_days"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    through: Mapped[date] = mapped_column(Date)

@@ -7,6 +7,7 @@ from rankrise.chat.domain.reply import Button
 
 MAIN = "menu:main"
 QUEST = "log:quest"
+PENALTY = "penalty:open"
 STATUS = "status:show"
 REST = "rest:open"
 SETTINGS = "menu:settings"

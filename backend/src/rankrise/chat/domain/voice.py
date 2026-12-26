@@ -9,9 +9,13 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from html import escape
 
+# Telegram has no coloured text or quotes, so a coloured mark sets a Penalty Quest apart.
+DUE = "🟥"
+CLEARED = "🟩"
 
-def _header(title: str) -> str:
-    return f"<b>▣ RANKRISE // {title}</b>"
+
+def _header(title: str, mark: str = "▣") -> str:
+    return f"<b>{mark} RANKRISE // {title}</b>"
 
 
 def _bold(value: object) -> str:
@@ -23,6 +27,8 @@ def _quote(lines: Iterable[str]) -> str:
 
 
 HEADER = _header("SYSTEM")
+DAILY_QUEST = _header("DAILY QUEST")
+PENALTY_QUEST = _header("PENALTY QUEST", DUE)
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
 DAY_OVER = "That day is over. Nothing changed."
@@ -62,15 +68,23 @@ def welcome_back(name: str, build: BuildInfo, next_step: str) -> str:
 
 
 def main_menu(
-    name: str, *, complete: int, tasks: int, level: str, streak: int, paused: bool, build: BuildInfo
+    name: str,
+    *,
+    complete: int,
+    tasks: int,
+    level: str,
+    streak: int,
+    paused: bool,
+    build: BuildInfo,
+    penalty: Sequence[str] = (),
 ) -> str:
-    """`level` is a finished line from this module."""
+    """`level` and `penalty` are finished lines from this module."""
     progress = f"Daily Quest: {_bold(f'{complete} of {tasks}')} complete"
     return "\n".join(
         [
             HEADER,
             f"Signal stable. Player: {_bold(name)}.",
-            _quote([progress, level, streak_line(streak, paused=paused)]),
+            _quote([progress, *penalty, level, streak_line(streak, paused=paused)]),
             build.line(),
         ]
     )
@@ -213,11 +227,12 @@ def daily_quest(
     xp_today: int,
     streak: int,
     paused: bool,
+    penalty: Sequence[str] = (),
     notices: Sequence[str] = (),
 ) -> str:
     """The quest with each task's progress and whether it is complete.
 
-    `level` and `notices` are finished lines from this module.
+    `level`, `penalty` and `notices` are finished lines from this module.
     """
     complete = sum(done for _, done in tasks)
     if complete == len(tasks):
@@ -227,7 +242,7 @@ def daily_quest(
     else:
         status = "Daily Quest assigned."
     checklist = (f"{'✓' if done else '▢'} {escape(summary)}" for summary, done in tasks)
-    lines = [_header("DAILY QUEST"), *notices, status, _quote(checklist)]
+    lines = [DAILY_QUEST, *notices, status, _quote(checklist), *penalty]
     lines.append(f"{level} · {xp_today} today")
     if streak or paused:
         lines.append(streak_line(streak, paused=paused))
@@ -242,13 +257,60 @@ def daily_quest(
 
 def add_progress(summary: str, *, complete: bool, notices: Sequence[str] = ()) -> str:
     next_step = "Task complete." if complete else "Select how much to add."
-    return "\n".join([_header("DAILY QUEST"), *notices, _bold(summary), next_step])
+    return "\n".join([DAILY_QUEST, *notices, _bold(summary), next_step])
 
 
-def fix_total(summary: str) -> str:
+def fix_total(summary: str, *, title: str = DAILY_QUEST) -> str:
+    return "\n".join([title, _bold(summary), "Select the correct total for today."])
+
+
+def penalty_line(summary: str, *, complete: bool) -> str:
+    if complete:
+        return f"{CLEARED} Penalty Quest cleared."
+    return f"{DUE} Penalty Quest: {_bold(summary)}, due today"
+
+
+def penalty_block(summary: str, *, complete: bool) -> str:
+    """The Penalty Quest below the Daily Quest, in a block of its own."""
+    mark, box, state = (CLEARED, "✓", "Cleared.") if complete else (DUE, "▢", "Due today.")
+    title = _bold(f"{mark} PENALTY QUEST")
+    return "\n".join([title, _quote([f"{box} {escape(summary)}", state])])
+
+
+def penalty_failed(xp: int) -> str:
+    return f"Penalty Quest failed yesterday. {_bold(f'{xp} XP')} removed."
+
+
+def penalty_quest(
+    summary: str, *, complete: bool, physical: bool, xp: int, notices: Sequence[str] = ()
+) -> str:
+    """`notices` are finished lines from this module."""
+    if complete:
+        return "\n".join(
+            [
+                _header("PENALTY QUEST", CLEARED),
+                *notices,
+                _bold(summary),
+                f"Penalty lifted. {_bold(f'{xp} XP')} earned.",
+            ]
+        )
+    hints = [f"This comes on top of today's quest. Clearing it earns {xp} XP."]
+    if physical:
+        hints.append("Stop any exercise that hurts.")
     return "\n".join(
-        [_header("DAILY QUEST"), _bold(summary), "Select the correct total for today."]
+        [
+            PENALTY_QUEST,
+            *notices,
+            "Yesterday's quest was not cleared.",
+            _quote([_bold(summary)]),
+            "Clear it by midnight, or lose half of the XP earned in your current level.",
+            f"<i>{'\n'.join(hints)}</i>",
+        ]
     )
+
+
+def no_penalty() -> str:
+    return "\n".join([_header("PENALTY QUEST"), "No Penalty Quest is due today."])
 
 
 def status(
@@ -308,7 +370,7 @@ def rest(
             _header("REST"),
             *([notice] if notice else []),
             _quote(lines),
-            "A covered day does not break your streak.",
+            "A covered day does not break your streak and brings no Penalty Quest.",
             "<i>Shields return every Monday. You can still clear a covered day.</i>",
         ]
     )

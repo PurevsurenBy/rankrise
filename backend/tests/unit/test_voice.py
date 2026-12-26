@@ -107,7 +107,7 @@ def test_rest() -> None:
         "<blockquote>Today: <b>not covered</b>\n"
         "Rest shields: <b>1 of 2</b> left this week\n"
         "Sick mode: <b>after your next full clear</b></blockquote>\n"
-        "A covered day does not break your streak.\n"
+        "A covered day does not break your streak and brings no Penalty Quest.\n"
         "<i>Shields return every Monday. You can still clear a covered day.</i>"
     )
     sick = voice.rest(
@@ -120,3 +120,24 @@ def test_rest() -> None:
     )
     assert "Today: <b>sick mode, until 1 January</b>" in sick
     assert "Sick mode:" not in sick
+
+
+def test_a_penalty_has_a_block_of_its_own() -> None:
+    penalty = voice.penalty_block("Push-ups · 20", complete=False)
+    text = voice.daily_quest(
+        [("Walk · 10 min", True), ("Squats · 30", True)],
+        physical=True,
+        level=voice.level_line(1, 10, 50),
+        xp_today=10,
+        streak=0,
+        paused=False,
+        penalty=[penalty],
+    )
+    assert text.startswith(
+        "<b>▣ RANKRISE // DAILY QUEST</b>\n"
+        "Daily Quest cleared.\n"
+        "<blockquote>✓ Walk · 10 min\n✓ Squats · 30</blockquote>\n"
+        "<b>🟥 PENALTY QUEST</b>\n"
+        "<blockquote>▢ Push-ups · 20\nDue today.</blockquote>\n"
+        "Level <b>1</b> · 10 of 50 XP · 10 today\n"
+    )

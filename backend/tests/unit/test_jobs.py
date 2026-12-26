@@ -28,4 +28,6 @@ def test_the_worker_schedules_every_periodic_job() -> None:
         "backup:nightly": "0 3 * * *",
         "chat:purge_processed_updates": "30 3 * * *",
         "identity:purge_deletion_tombstones": "45 3 * * *",
+        "quests:close_days": "1,16,31,46 * * * *",
+        "reminders:penalties": "2,17,32,47 * * * *",
     }
