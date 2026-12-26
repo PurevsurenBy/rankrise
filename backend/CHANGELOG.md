@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/PurevsurenBy/rankrise/compare/v0.14.0...v0.15.0) (2026-12-26)
+
+
+### Features
+
+* **chat:** split long menus into pages ([#38](https://github.com/PurevsurenBy/rankrise/issues/38)) ([06c1ebd](https://github.com/PurevsurenBy/rankrise/commit/06c1ebd748b25dd1544432c214b0ca40f2233f5d))
+
 ## [0.14.0](https://github.com/PurevsurenBy/rankrise/compare/v0.13.0...v0.14.0) (2026-12-26)
 
 
