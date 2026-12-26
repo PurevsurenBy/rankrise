@@ -84,3 +84,11 @@ change pass; fix the dependency instead.
   entry under Decisions (choice, rejected alternatives, reason).
 - `../rankrise-design/game-design.md` updated when a game rule or number changes.
 - New settings added to `backend/.env.example` and to the plan's config table.
+
+## Telegram UI Standards
+- Always prefer `InlineKeyboardMarkup` over asking users to type commands.
+- Edit existing messages (`edit_message_text`) for menu navigation; never send new messages for sub-menus.
+- Keep inline button rows to max 2-3 buttons, and max 4 rows per message.
+- Every sub-menu must include a `« Back` button in the bottom row.
+- Always answer callback queries immediately (`await query.answer()`).
+- Use HTML parse mode with `<b>`, `<i>`, and `<blockquote>` for clean hierarchy.

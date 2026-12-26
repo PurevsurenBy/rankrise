@@ -3,21 +3,27 @@ from dataclasses import dataclass
 from typing import Any
 
 import structlog
-from aiogram import BaseMiddleware, Bot, Dispatcher
-from aiogram.types import TelegramObject
+from aiogram import BaseMiddleware, Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ChatType, ParseMode
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import CallbackQuery, TelegramObject
 
 from rankrise.chat.adapters.telegram.handlers import (
     delete,
     invite,
+    menu,
     quest,
     start,
     status,
     timezone,
 )
 from rankrise.chat.adapters.telegram.processed_updates import SkipDuplicatesMiddleware, UpdateLog
-from rankrise.chat.application.delete import DeleteCommand
-from rankrise.chat.application.invite import InviteCommand
+from rankrise.chat.application.delete import DeleteMenu
+from rankrise.chat.application.invite import InviteMenu
+from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.quest import QuestMenu
+from rankrise.chat.application.settings import SettingsMenu
 from rankrise.chat.application.start import StartCommand
 from rankrise.chat.application.status import StatusMenu
 from rankrise.chat.application.timezone import TimezoneMenu
@@ -39,11 +45,26 @@ class BeforeUpdateMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
+class AnswerButtonsMiddleware(BaseMiddleware):
+    """Answers every button press before handling it, which stops its loading indicator."""
+
+    async def __call__(self, handler: Handler, event: TelegramObject, data: dict[str, Any]) -> Any:
+        if isinstance(event, CallbackQuery):
+            try:
+                await event.answer()
+            except TelegramAPIError as exc:
+                # Telegram refuses answers to old presses, e.g. after downtime. They still count.
+                log.warning("telegram.button_not_answered", error=exc.message)
+        return await handler(event, data)
+
+
 @dataclass(frozen=True, slots=True)
 class Commands:
     start: StartCommand
-    invite: InviteCommand
-    delete: DeleteCommand
+    main: MainMenu
+    settings: SettingsMenu
+    invite: InviteMenu
+    delete: DeleteMenu
     timezone: TimezoneMenu
     quest: QuestMenu
     status: StatusMenu
@@ -55,14 +76,17 @@ def build_dispatcher(
     """Dispatcher with every handler wired. Dependencies reach handlers as keyword arguments."""
     dispatcher = Dispatcher(
         start_command=commands.start,
-        invite_command=commands.invite,
-        delete_command=commands.delete,
+        main_menu=commands.main,
+        settings_menu=commands.settings,
+        invite_menu=commands.invite,
+        delete_menu=commands.delete,
         timezone_menu=commands.timezone,
         quest_menu=commands.quest,
         status_menu=commands.status,
     )
     dispatcher.include_routers(
         start.build_router(),
+        menu.build_router(),
         invite.build_router(),
         delete.build_router(),
         timezone.build_router(),
@@ -72,12 +96,15 @@ def build_dispatcher(
     if before_update is not None:
         dispatcher.update.outer_middleware(BeforeUpdateMiddleware(before_update))
     dispatcher.update.outer_middleware(SkipDuplicatesMiddleware(update_log))
+    # Menus show personal data and invite codes, so their buttons are dead in groups.
+    dispatcher.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
+    dispatcher.callback_query.outer_middleware(AnswerButtonsMiddleware())
     return dispatcher
 
 
 async def run_polling(token: str, dispatcher: Dispatcher) -> None:
     """Long polling until SIGINT or SIGTERM."""
-    bot = Bot(token=token)
+    bot = Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     try:
         me = await bot.get_me()
         log.info("telegram.polling", username=me.username)

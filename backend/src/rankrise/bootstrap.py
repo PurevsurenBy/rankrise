@@ -13,9 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from rankrise.chat.api import (
     BuildInfo,
     Commands,
-    DeleteCommand,
-    InviteCommand,
+    DeleteMenu,
+    InviteMenu,
+    MainMenu,
     QuestMenu,
+    SettingsMenu,
     SqlUpdateLog,
     StartCommand,
     StatusMenu,
@@ -107,18 +109,18 @@ async def run_bot(settings: Settings) -> None:
         build = BuildInfo(version=settings.app_version, commit=settings.git_commit)
         player_settings = build_player_settings(session_factory)
         scores = build_scores(session_factory)
-        quest = QuestMenu(
-            player_settings,
-            build_assigned_tasks(session_factory),
-            build_quest_log(session_factory),
-            scores,
-            clock,
-        )
+        tasks = build_assigned_tasks(session_factory)
+        quest_log = build_quest_log(session_factory)
+        quest = QuestMenu(player_settings, tasks, quest_log, scores, clock)
+        main_menu = MainMenu(player_settings, quest_log, scores, build, clock)
+        settings_menu = SettingsMenu(player_settings, tasks, create_invite.allowed, clock)
         commands = Commands(
-            start=StartCommand(register, quest, build),
-            invite=InviteCommand(create_invite),
-            delete=DeleteCommand(delete_player),
-            timezone=TimezoneMenu(player_settings, quest, clock),
+            start=StartCommand(register, quest, main_menu, build),
+            main=main_menu,
+            settings=settings_menu,
+            invite=InviteMenu(create_invite),
+            delete=DeleteMenu(delete_player),
+            timezone=TimezoneMenu(player_settings, quest, settings_menu, clock),
             quest=quest,
             status=StatusMenu(player_settings, scores, clock),
         )

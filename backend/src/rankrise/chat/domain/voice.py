@@ -1,13 +1,30 @@
-"""The System voice: short, structured, impersonal. Original wording."""
+"""The System voice: short, structured, impersonal. Original wording.
 
-from collections.abc import Sequence
+Texts are HTML with only <b>, <i> and <blockquote>. Escape every value put into one: a
+single "<" in a player's name would make Telegram refuse the whole message.
+"""
+
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from html import escape
 
-HEADER = "▣ RANKRISE // SYSTEM"
+
+def _header(title: str) -> str:
+    return f"<b>▣ RANKRISE // {title}</b>"
+
+
+def _bold(value: object) -> str:
+    return f"<b>{escape(str(value), quote=False)}</b>"
+
+
+def _quote(lines: Iterable[str]) -> str:
+    return f"<blockquote>{'\n'.join(lines)}</blockquote>"
+
+
+HEADER = _header("SYSTEM")
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
-ONBOARDED = "Send /quest for your Daily Quest and /status for your level."
 QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
 
 
@@ -17,14 +34,14 @@ class BuildInfo:
     commit: str
 
     def line(self) -> str:
-        return f"build {self.version} ({self.commit[:7]})"
+        return f"<i>build {self.version} ({self.commit[:7]})</i>"
 
 
 def welcome_new(name: str, build: BuildInfo, next_step: str) -> str:
     return "\n".join(
         [
             HEADER,
-            f"Signal acquired. Player registered: {name}.",
+            f"Signal acquired. Player registered: {_bold(name)}.",
             next_step,
             "Send /delete at any time to erase your data.",
             build.line(),
@@ -36,9 +53,53 @@ def welcome_back(name: str, build: BuildInfo, next_step: str) -> str:
     return "\n".join(
         [
             HEADER,
-            f"Signal reacquired. Welcome back, {name}.",
+            f"Signal reacquired. Welcome back, {_bold(name)}.",
             next_step,
             build.line(),
+        ]
+    )
+
+
+def main_menu(
+    name: str, *, complete: int, tasks: int, level: str, streak: int, build: BuildInfo
+) -> str:
+    """`level` is a finished line from this module."""
+    progress = f"Daily Quest: {_bold(f'{complete} of {tasks}')} complete"
+    return "\n".join(
+        [
+            HEADER,
+            f"Signal stable. Player: {_bold(name)}.",
+            _quote([progress, level, streak_line(streak)]),
+            build.line(),
+        ]
+    )
+
+
+def settings(
+    timezone: str, local_time: datetime, excluded: Sequence[str], notice: str | None = None
+) -> str:
+    """`notice` is a finished line from this module."""
+    return "\n".join(
+        [
+            _header("SETTINGS"),
+            *([notice] if notice else []),
+            _quote(
+                [
+                    f"Timezone: {_bold(timezone)}",
+                    f"Local time: {_bold(f'{local_time:%H:%M}')}",
+                    f"Cannot do: {_bold(', '.join(excluded) or 'nothing marked')}",
+                ]
+            ),
+            "<i>Changes take effect at once.</i>",
+        ]
+    )
+
+
+def invite_offer(lifetime: timedelta) -> str:
+    return "\n".join(
+        [
+            _header("INVITE"),
+            f"Each link registers one player and expires after {_bold(f'{lifetime.days} days')}.",
         ]
     )
 
@@ -46,10 +107,11 @@ def welcome_back(name: str, build: BuildInfo, next_step: str) -> str:
 def invite_issued(link: str, expires_at: datetime) -> str:
     return "\n".join(
         [
-            HEADER,
+            _header("INVITE"),
             "Invite issued. Valid for one player.",
-            f"Expires {expires_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC.",
-            link,
+            f"Expires {_bold(f'{expires_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC')}.",
+            escape(link),
+            "<i>Copy the link before you go back. It is shown only once.</i>",
         ]
     )
 
@@ -64,14 +126,16 @@ def invite_rejected() -> str:
     )
 
 
-def deletion_warning(command: str, window: timedelta) -> str:
+def deletion_warning(window: timedelta, *, expired: bool = False) -> str:
+    """`expired` if the player confirmed too late and has to do it again."""
     minutes = int(window.total_seconds() // 60)
     return "\n".join(
         [
-            HEADER,
-            "Deletion requested. All your data will be erased. This cannot be undone.",
+            _header("DELETE DATA"),
+            *(["Confirmation expired. Nothing was erased."] if expired else []),
+            "All your data will be erased. <b>This cannot be undone.</b>",
             "Backup copies expire after 90 days.",
-            f'To proceed, send within {minutes} minutes: "{command}"',
+            f"To proceed, confirm within {_bold(f'{minutes} minutes')}.",
         ]
     )
 
@@ -83,7 +147,7 @@ def deletion_done() -> str:
 def deletion_unavailable() -> str:
     return "\n".join(
         [
-            HEADER,
+            _header("DELETE DATA"),
             "Deletion is unavailable right now. Nothing was erased.",
             "Contact the person who invited you.",
         ]
@@ -91,42 +155,44 @@ def deletion_unavailable() -> str:
 
 
 def choose_region(current_timezone: str | None) -> str:
-    lines = [HEADER, CHOOSE_REGION]
+    lines = [_header("TIMEZONE"), CHOOSE_REGION]
     if current_timezone is not None:
-        lines.insert(1, f"Current timezone: {current_timezone}.")
+        lines.insert(1, f"Current timezone: {_bold(current_timezone)}.")
     return "\n".join(lines)
 
 
 def choose_city(region: str) -> str:
-    return "\n".join([HEADER, f"{region}. Select the city whose clock matches yours."])
-
-
-def timezone_set(
-    city: str, local_time: datetime, next_step: str = "Send /timezone to change it."
-) -> str:
     return "\n".join(
-        [
-            HEADER,
-            f"Timezone set: {city}. Local time {local_time:%H:%M}.",
-            next_step,
-        ]
+        [_header("TIMEZONE"), f"{_bold(region)}. Select the city whose clock matches yours."]
     )
 
 
+def timezone_set(city: str) -> str:
+    return f"Timezone set: {_bold(city)}."
+
+
+def limits_after_timezone(city: str, local_time: datetime) -> str:
+    """The next step of onboarding, right after the first."""
+    confirmation = f"{timezone_set(city)} Local time {_bold(f'{local_time:%H:%M}')}."
+    return "\n".join([HEADER, confirmation, STATE_LIMITS])
+
+
 def state_limits(excluded: int, allowed: int) -> str:
-    return "\n".join([HEADER, STATE_LIMITS, f"Marked: {excluded} of up to {allowed}."])
+    return "\n".join(
+        [_header("LIMITS"), STATE_LIMITS, f"Marked: {_bold(excluded)} of up to {allowed}."]
+    )
 
 
 def level_line(level: int, xp: int, xp_to_next: int) -> str:
-    return f"Level {level} · {xp} of {xp_to_next} XP"
+    return f"Level {_bold(level)} · {xp} of {xp_to_next} XP"
 
 
 def level_reached(level: int) -> str:
-    return f"Level {level} reached."
+    return _bold(f"Level {level} reached.")
 
 
 def streak_line(days: int) -> str:
-    return f"Streak: {days} {'day' if days == 1 else 'days'}"
+    return f"Streak: {_bold(f'{days} {"day" if days == 1 else "days"}')}"
 
 
 def daily_quest(
@@ -138,34 +204,40 @@ def daily_quest(
     streak: int,
     notices: Sequence[str] = (),
 ) -> str:
-    """The quest with each task's progress and whether it is complete."""
+    """The quest with each task's progress and whether it is complete.
+
+    `level` and `notices` are finished lines from this module.
+    """
     complete = sum(done for _, done in tasks)
     if complete == len(tasks):
         status = "Daily Quest cleared."
     elif complete:
-        status = f"Daily Quest: {complete} of {len(tasks)} complete."
+        status = f"{_bold(f'{complete} of {len(tasks)}')} complete."
     else:
         status = "Daily Quest assigned."
-    lines = [HEADER, *notices, status]
-    lines += [*(f"{'✓' if done else '▢'} {summary}" for summary, done in tasks)]
+    checklist = (f"{'✓' if done else '▢'} {escape(summary)}" for summary, done in tasks)
+    lines = [_header("DAILY QUEST"), *notices, status, _quote(checklist)]
     lines.append(f"{level} · {xp_today} today")
     if streak:
         lines.append(streak_line(streak))
+    hints = ["New tasks every Monday. Cannot do one? Open Settings, then Limits."]
     if complete < len(tasks):
         lines.append("Select a task to record progress.")
         if physical:
-            lines.append("Stop any exercise that hurts.")
-    lines.append("New tasks every Monday. Send /limits if you cannot do one.")
+            hints.insert(0, "Stop any exercise that hurts.")
+    lines.append(f"<i>{'\n'.join(hints)}</i>")
     return "\n".join(lines)
 
 
 def add_progress(summary: str, *, complete: bool, notices: Sequence[str] = ()) -> str:
     next_step = "Task complete." if complete else "Select how much to add."
-    return "\n".join([HEADER, *notices, summary, next_step])
+    return "\n".join([_header("DAILY QUEST"), *notices, _bold(summary), next_step])
 
 
 def fix_total(summary: str) -> str:
-    return "\n".join([HEADER, summary, "Select the correct total for today."])
+    return "\n".join(
+        [_header("DAILY QUEST"), _bold(summary), "Select the correct total for today."]
+    )
 
 
 def status(
@@ -173,11 +245,10 @@ def status(
 ) -> str:
     return "\n".join(
         [
-            HEADER,
-            f"Player: {name}",
-            level,
-            f"Total: {total_xp} XP",
-            streak_line(streak),
-            *(f"{stat}: {points}" for stat, points in stats),
+            _header("STATUS"),
+            f"Player: {_bold(name)}",
+            _quote([level, f"Total: {_bold(f'{total_xp} XP')}", streak_line(streak)]),
+            "<b>Stats</b>",
+            _quote(f"{escape(stat)}: {_bold(points)}" for stat, points in stats),
         ]
     )

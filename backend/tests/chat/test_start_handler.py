@@ -4,20 +4,24 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 from aiogram import Bot, Dispatcher
+from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import AnswerCallbackQuery, EditMessageText, GetMe, SendMessage
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from rankrise.chat.adapters.telegram.bot import BeforeUpdate
 from rankrise.chat.api import (
     BuildInfo,
     Commands,
-    DeleteCommand,
-    InviteCommand,
+    DeleteMenu,
+    InviteMenu,
+    MainMenu,
     QuestMenu,
+    SettingsMenu,
     StartCommand,
     StatusMenu,
     TimezoneMenu,
@@ -44,6 +48,7 @@ from tests.telegram_fakes import (
     buttons,
     sent_texts,
     text_update,
+    visible,
 )
 
 NOW = datetime(2026, 12, 25, 12, 5, tzinfo=UTC)
@@ -56,7 +61,8 @@ BUILD = BuildInfo(version="0.1.0", commit="a1b2c3d4e5")
 class FakeRegister:
     """Admins and holders of the code "good" may register; remembered across calls."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, region_set: bool = False) -> None:
+        self.region_set = region_set
         self.players: dict[PlatformAccount, Player] = {}
         self.calls: list[tuple[PlatformAccount, str]] = []
 
@@ -70,15 +76,23 @@ class FakeRegister:
             return RegistrationResult(RegistrationOutcome.NOT_INVITED, None)
         if account != ADMIN and invite_code != "good":
             return RegistrationResult(RegistrationOutcome.INVALID_INVITE, None)
-        player = Player(len(self.players) + 1, display_name, "UTC")
+        player = Player(len(self.players) + 1, display_name, "UTC", self.region_set)
         self.players[account] = player
         return RegistrationResult(RegistrationOutcome.REGISTERED, player)
 
 
-async def fake_create_invite(account: PlatformAccount) -> Invite | None:
-    if account != ADMIN:
-        return None
-    return Invite("abc_-123", datetime(2026, 12, 31, 9, 30, tzinfo=UTC))
+class FakeCreateInvite:
+    def __init__(self) -> None:
+        self.created = 0
+
+    def allowed(self, account: PlatformAccount) -> bool:
+        return account == ADMIN
+
+    async def __call__(self, account: PlatformAccount) -> Invite | None:
+        if not self.allowed(account):
+            return None
+        self.created += 1
+        return Invite("abc_-123", datetime(2026, 12, 31, 9, 30, tzinfo=UTC))
 
 
 class FakeSettings:
@@ -163,10 +177,11 @@ class FakeUpdateLog:
 
 
 class FakeDelete:
-    """Knows one player, the admin."""
+    """Knows one player, the admin. Like the real one, it refuses unannounced confirmations."""
 
     def __init__(self, *, available: bool = True) -> None:
         self.available = available
+        self.asked = False
         self.deleted: list[PlatformAccount] = []
 
     async def __call__(self, account: PlatformAccount, *, confirmed: bool) -> DeletionOutcome:
@@ -174,7 +189,8 @@ class FakeDelete:
             return DeletionOutcome.NOT_REGISTERED
         if not self.available:
             return DeletionOutcome.UNAVAILABLE
-        if not confirmed:
+        if not confirmed or not self.asked:
+            self.asked = True
             return DeletionOutcome.NEEDS_CONFIRMATION
         self.deleted.append(account)
         return DeletionOutcome.DELETED
@@ -187,6 +203,7 @@ def make_dispatcher(
     exclusions: FakeExclusions | None = None,
     progress: FakeProgress | None = None,
     clock: FakeClock | None = None,
+    invites: FakeCreateInvite | None = None,
 ) -> Dispatcher:
     settings = FakeSettings(register)
     clock = clock or FakeClock(NOW)
@@ -194,11 +211,16 @@ def make_dispatcher(
     scores = Scores(FakeAwards())
     log = QuestLog(tasks, progress or FakeProgress())
     quest = QuestMenu(settings, tasks, log, scores, clock)
+    invites = invites or FakeCreateInvite()
+    main_menu = MainMenu(settings, log, scores, BUILD, clock)
+    settings_menu = SettingsMenu(settings, tasks, invites.allowed, clock)
     commands = Commands(
-        start=StartCommand(register, quest, BUILD),
-        invite=InviteCommand(fake_create_invite),
-        delete=DeleteCommand(delete or FakeDelete()),
-        timezone=TimezoneMenu(settings, quest, clock),
+        start=StartCommand(register, quest, main_menu, BUILD),
+        main=main_menu,
+        settings=settings_menu,
+        invite=InviteMenu(invites),
+        delete=DeleteMenu(delete or FakeDelete()),
+        timezone=TimezoneMenu(settings, quest, settings_menu, clock),
         quest=quest,
         status=StatusMenu(settings, scores, clock),
     )
@@ -262,13 +284,14 @@ async def test_run_polling_closes_the_session(
 
     monkeypatch.setattr(dispatcher, "start_polling", fake_start_polling)
     monkeypatch.setattr(
-        "rankrise.chat.adapters.telegram.bot.Bot", lambda token: Bot(token, session)
+        "rankrise.chat.adapters.telegram.bot.Bot",
+        lambda token, default: Bot(token, session, default),
     )
 
     await run_polling("42:TEST", dispatcher)
 
     assert [type(m) for m in session.requests] == [GetMe]
-    assert len(polled) == 1
+    assert [bot.default.parse_mode for bot in polled] == [ParseMode.HTML]
     assert session.closed
 
 
@@ -304,12 +327,14 @@ async def test_bad_invite_is_explained(bot: Bot, session: RecordingSession) -> N
 
 
 async def test_admin_gets_an_invite_link(bot: Bot, session: RecordingSession) -> None:
-    await make_dispatcher(FakeRegister()).feed_update(
-        bot, text_update(ADMIN_ID, "Purev", "/invite")
-    )
+    invites = FakeCreateInvite()
+    dispatcher = make_dispatcher(FakeRegister(), invites=invites)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/invite"))
+    assert "expires after 7 days." in sent_texts(session)[-1][1]
+    assert invites.created == 0  # looking creates nothing
 
-    [(chat_id, text)] = sent_texts(session)
-    assert chat_id == ADMIN_ID
+    text = (await tap(dispatcher, bot, session, "Issue link")).text or ""
+    assert invites.created == 1
     assert "https://t.me/rankrise_dev_bot?start=abc_-123" in text
     assert "Expires 2026-12-31 09:30 UTC." in text
 
@@ -317,23 +342,43 @@ async def test_admin_gets_an_invite_link(bot: Bot, session: RecordingSession) ->
 async def test_invite_is_silent_for_others_and_in_groups(
     bot: Bot, session: RecordingSession
 ) -> None:
-    dispatcher = make_dispatcher(FakeRegister())
+    invites = FakeCreateInvite()
+    dispatcher = make_dispatcher(FakeRegister(), invites=invites)
     await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/invite"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/invite", "group"))
-    assert sent_texts(session) == []
+    # An old message in a group may still have buttons; they stop loading and do nothing.
+    for action in ("invite:open", "invite:issue"):
+        await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action, chat_type="group"))
+    assert {type(m) for m in session.requests} == {AnswerCallbackQuery}
+    assert invites.created == 0
 
 
 async def test_delete_asks_first_and_erases_on_confirm(bot: Bot, session: RecordingSession) -> None:
     delete = FakeDelete()
     dispatcher = make_dispatcher(FakeRegister(), delete=delete)
 
-    for text in ("/delete", "/delete yes"):
+    for text in ("/delete", "/delete confirm"):
         await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", text))
-        assert 'To proceed, send within 10 minutes: "/delete confirm"' in sent_texts(session)[-1][1]
+        assert "To proceed, confirm within 10 minutes." in sent_texts(session)[-1][1]
     assert delete.deleted == []
 
-    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete Confirm"))
-    assert "Player erased." in sent_texts(session)[-1][1]
+    erased = await tap(dispatcher, bot, session, "Erase everything")
+    assert "Player erased." in (erased.text or "")
+    assert buttons(erased) == {}
+    assert delete.deleted == [ADMIN]
+
+
+async def test_a_late_confirmation_erases_nothing(bot: Bot, session: RecordingSession) -> None:
+    delete = FakeDelete()
+    dispatcher = make_dispatcher(FakeRegister(), delete=delete)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete"))
+    delete.asked = False  # as after 10 minutes or a restart
+
+    late = await tap(dispatcher, bot, session, "Erase everything")
+    assert "Confirmation expired. Nothing was erased." in (late.text or "")
+    assert delete.deleted == []
+    await tap(dispatcher, bot, session, "Erase everything")
     assert delete.deleted == [ADMIN]
 
 
@@ -342,16 +387,22 @@ async def test_delete_is_silent_for_strangers_and_in_groups(
 ) -> None:
     delete = FakeDelete()
     dispatcher = make_dispatcher(FakeRegister(), delete=delete)
-    await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/delete confirm"))
-    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete confirm", "group"))
+    await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/delete"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete", "group"))
     assert sent_texts(session) == []
     assert delete.deleted == []
 
 
 async def test_delete_says_when_it_is_unavailable(bot: Bot, session: RecordingSession) -> None:
     dispatcher = make_dispatcher(FakeRegister(), delete=FakeDelete(available=False))
-    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete confirm"))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/delete"))
     assert "Nothing was erased." in sent_texts(session)[-1][1]
+
+
+def buttons_of_last(session: RecordingSession) -> dict[str, str]:
+    last = session.requests[-1]
+    assert isinstance(last, SendMessage | EditMessageText)
+    return buttons(last)
 
 
 async def tap(
@@ -360,10 +411,11 @@ async def tap(
     """Tap a button on the latest message, and return what the message becomes."""
     shown = [m for m in session.requests if isinstance(m, SendMessage | EditMessageText)][-1]
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(shown)[label]))
-    edited, answered = session.requests[-2:]
-    assert isinstance(edited, EditMessageText)
+    # Making an invite link also asks Telegram for the bot's name.
+    answered, edited = [m for m in session.requests if not isinstance(m, GetMe)][-2:]
     assert isinstance(answered, AnswerCallbackQuery)
-    return edited
+    assert isinstance(edited, EditMessageText)
+    return edited.model_copy(update={"text": visible(edited.text)})
 
 
 async def test_onboarding_with_buttons_right_after_start(
@@ -378,7 +430,7 @@ async def test_onboarding_with_buttons_right_after_start(
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     assert "Berlin · 13:05" in buttons(await press("Europe"))
-    assert "Asia" in buttons(await press("« Regions"))
+    assert "Asia" in buttons(await press("« Back"))
     await press("Asia")
     done = await press("Ulaanbaatar · 20:05")
 
@@ -397,22 +449,24 @@ async def test_onboarding_with_buttons_right_after_start(
     assert "Daily Quest assigned." in text
     assert text.count("▢") == 4
     assert "▢ Walk · 20 min" in text  # the only physical task left
-    assert len(buttons(assigned)) == 5  # the tasks and Status
+    assert len(buttons(assigned)) == 5  # the tasks and Back
     assert exclusions.keys == {1: ["push_ups", "squats"]}
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     welcome = session.requests[-1]
     assert isinstance(welcome, SendMessage)
-    assert buttons(welcome) == {}
+    assert list(buttons(welcome)) == ["Daily Quest", "Status", "Settings"]
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/timezone"))
     assert "Current timezone: Asia/Ulaanbaatar." in sent_texts(session)[-1][1]
     await press("Europe")
-    assert buttons(await press("Berlin · 13:05")) == {}
+    settings = (await press("Berlin · 13:05")).text or ""
+    assert "Timezone set: Berlin.\nTimezone: Europe/Berlin\nLocal time: 13:05" in settings
+    assert "Cannot do: Push-ups, Squats" in settings
 
 
 async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) -> None:
     exclusions = FakeExclusions()
-    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions)
+    dispatcher = make_dispatcher(FakeRegister(region_set=True), exclusions=exclusions)
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
 
     # Without an answer about limits there is no quest yet.
@@ -427,7 +481,7 @@ async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) ->
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/limits"))
     menu = session.requests[-1]
     assert isinstance(menu, SendMessage)
-    assert "Marked: 4 of up to 4." in menu.text
+    assert "Marked: 4 of up to 4." in visible(menu.text)
     # A fifth mark changes nothing until another one is removed.
     edits = [m for m in session.requests if isinstance(m, EditMessageText)]
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(menu)["▢ Journal"]))
@@ -444,7 +498,7 @@ async def test_recording_progress_until_the_quest_is_cleared(
     exclusions, progress, clock = FakeExclusions(), FakeProgress(), FakeClock(NOW)
     exclusions.keys[1] = ["push_ups", "squats", "sleep_on_time", "no_phone_first_hour"]
     dispatcher = make_dispatcher(
-        FakeRegister(), exclusions=exclusions, progress=progress, clock=clock
+        FakeRegister(region_set=True), exclusions=exclusions, progress=progress, clock=clock
     )
     today = progress.done.setdefault((1, NOW.date()), {})
 
@@ -456,13 +510,13 @@ async def test_recording_progress_until_the_quest_is_cleared(
     quest = session.requests[-1]
     assert isinstance(quest, SendMessage)
     old_buttons = buttons(quest)
-    del old_buttons["Status"]
-    assert "Level 1 · 0 of 50 XP · 0 today" in quest.text
+    del old_buttons["« Back"]
+    assert "Level 1 · 0 of 50 XP · 0 today" in visible(quest.text)
 
     opened = await press("Walk")
     assert "Walk · 20 min\nSelect how much to add." in (opened.text or "")
-    assert list(buttons(opened)) == ["+5", "+10", "+15", "+20", "« Daily Quest"]
-    assert "Daily Quest assigned." in ((await press("« Daily Quest")).text or "")
+    assert list(buttons(opened)) == ["+5", "+10", "+15", "+20", "« Back"]
+    assert "Daily Quest assigned." in ((await press("« Back")).text or "")
     assert today == {}
 
     # Adding stays on the task until it is complete.
@@ -470,16 +524,16 @@ async def test_recording_progress_until_the_quest_is_cleared(
     await press("+5")
     added = await press("+10")
     assert "Walk · 15 of 20 min" in (added.text or "")
-    assert list(buttons(added)) == ["+5", "Fix total", "« Daily Quest"]
+    assert list(buttons(added)) == ["+5", "Fix total", "« Back"]
     text = (await press("+5")).text or ""
     assert "✓ Walk · 20 min" in text
-    assert "Daily Quest: 1 of 4 complete." in text
+    assert "1 of 4 complete." in text
     assert "Level 1 · 30 of 50 XP · 30 today" in text
     assert today == {"walk": 20}
 
     # A complete task can still be fixed.
     complete = await press("Walk")
-    assert list(buttons(complete)) == ["Fix total", "« Daily Quest"]
+    assert list(buttons(complete)) == ["Fix total", "« Back"]
     totals = await press("Fix total")
     assert "Select the correct total for today." in (totals.text or "")
     assert list(buttons(totals)) == ["0", "5", "10", "15", "20", "« Back"]
@@ -487,7 +541,7 @@ async def test_recording_progress_until_the_quest_is_cleared(
     await press("Fix total")
     assert "Walk · 10 of 20 min" in ((await press("10")).text or "")
     assert today == {"walk": 10}
-    await press("« Daily Quest")
+    await press("« Back")
 
     for label in old_buttons:
         shown = await press(label)
@@ -505,12 +559,13 @@ async def test_recording_progress_until_the_quest_is_cleared(
     recorded = dict(today)
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, old_buttons["Walk"] + ":0:5"))
     [edited] = [m for m in session.requests[-2:] if isinstance(m, EditMessageText)]
-    assert "That quest is over. Nothing recorded." in (edited.text or "")
-    assert "Daily Quest assigned." in (edited.text or "")
+    text = visible(edited.text)
+    assert "That quest is over. Nothing recorded." in text
+    assert "Daily Quest assigned." in text
     assert progress.done == {(1, NOW.date()): recorded}
 
     # The streak survives until a whole day passes without a clear.
-    assert "Streak: 1 day" in (edited.text or "")
+    assert "Streak: 1 day" in text
     clock.advance(timedelta(days=1))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
     assert "Streak" not in sent_texts(session)[-1][1]
@@ -521,7 +576,9 @@ async def test_recording_progress_until_the_quest_is_cleared(
 async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> None:
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
-    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, progress=progress
+    )
 
     async def press(label: str) -> str:
         return (await tap(dispatcher, bot, session, label)).text or ""
@@ -536,15 +593,16 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
     assert "Level 2 reached." not in await press("+10")  # 45 XP
     assert "Level 2 reached.\nWalk · 15 of 20 min" in await press("+5")  # 52 XP
     assert "reached" not in await press("+5")  # said once
+    await press("« Back")
     status = await press("Status")
     assert "Player: Purev\nLevel 2 · 10 of 110 XP\nTotal: 60 XP" in status
     assert "Vitality: 1" in status
     assert f"{other.stat.capitalize()}: 1" in status
 
     # Fixing a mistake takes its XP back.
-    for label in ("« Daily Quest", "Walk", "Fix total", "0"):
+    for label in ("« Back", "Daily Quest", "Walk", "Fix total", "0"):
         await press(label)
-    assert "Level 1 · 30 of 50 XP · 30 today" in await press("« Daily Quest")
+    assert "Level 1 · 30 of 50 XP · 30 today" in await press("« Back")
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/status"))
     assert "Total: 30 XP" in sent_texts(session)[-1][1]
@@ -556,23 +614,27 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
 async def test_a_double_tap_adds_only_once(bot: Bot, session: RecordingSession) -> None:
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
-    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, progress=progress
+    )
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
     opened = await tap(dispatcher, bot, session, "Walk")
 
     for _ in range(2):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, buttons(opened)["+5"]))
-        edited = session.requests[-2]
+        edited = session.requests[-1]
         assert isinstance(edited, EditMessageText)
-        assert "Walk · 5 of 20 min" in (edited.text or "")
+        assert "Walk · 5 of 20 min" in visible(edited.text)
     assert progress.done == {(1, NOW.date()): {"walk": 5}}
 
 
 async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingSession) -> None:
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = ["meditation"]  # gives this player a yes-or-no task this week
-    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, progress=progress
+    )
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     day = str(NOW.date())
     [key] = [
@@ -590,15 +652,17 @@ async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingS
 async def test_forged_task_buttons_record_nothing(bot: Bot, session: RecordingSession) -> None:
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
-    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions, progress=progress)
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, progress=progress
+    )
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     day = NOW.date()
     await dispatcher.feed_update(bot, button_update(STRANGER_ID, f"log:{day}:walk:0:5"))
     choices = ("walk:0:21", "walk:0:x", "walk:0", "squats:0:5", "nap")
     for action in (*(f"{day}:{choice}" for choice in choices), "x", ""):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, f"log:{action}"))
-        assert isinstance(session.requests[-2], EditMessageText)
-        assert "Nothing recorded." in (session.requests[-2].text or "")
+        assert isinstance(session.requests[-1], EditMessageText)
+        assert "Nothing recorded." in visible(session.requests[-1].text)
     assert progress.done == {}
 
 
@@ -606,7 +670,7 @@ async def test_quest_is_silent_for_strangers_and_bad_buttons(
     bot: Bot, session: RecordingSession
 ) -> None:
     exclusions = FakeExclusions()
-    dispatcher = make_dispatcher(FakeRegister(), exclusions=exclusions)
+    dispatcher = make_dispatcher(FakeRegister(region_set=True), exclusions=exclusions)
     for command in ("/quest", "/limits"):
         await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", command))
     await dispatcher.feed_update(bot, button_update(STRANGER_ID, "limit:save:0"))
@@ -673,3 +737,144 @@ async def test_an_update_delivered_twice_is_handled_once(
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     assert len(register.calls) == 2
+
+
+async def test_nothing_comes_before_the_region(bot: Bot, session: RecordingSession) -> None:
+    register, exclusions, progress = FakeRegister(), FakeExclusions(), FakeProgress()
+    dispatcher = make_dispatcher(register, exclusions=exclusions, progress=progress)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    regions = buttons_of_last(session)
+    assert "Europe" in regions
+
+    for command in ("/quest", "/limits", "/status", "/start"):
+        await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", command))
+        assert "Select your region." in sent_texts(session)[-1][1]
+        assert buttons_of_last(session) == regions
+    day = NOW.date()
+    menus = ("menu:main", "menu:settings", "limit:open", "tz:regions")
+    for action in (*menus, "limit:save:0", "limit:toggle:1", "log:quest", f"log:{day}:walk:0:5"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+        assert buttons_of_last(session) == regions
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "status:show"))
+    assert buttons_of_last(session) == regions
+    assert exclusions.keys == {}
+    assert progress.done == {}
+
+    # The region leads on to the limits, and those to the first quest.
+    await tap(dispatcher, bot, session, "Europe")
+    assert "Mark what you cannot do." in (
+        (await tap(dispatcher, bot, session, "Berlin · 13:05")).text or ""
+    )
+    assert "Daily Quest assigned." in ((await tap(dispatcher, bot, session, "Confirm")).text or "")
+
+
+async def test_start_is_silent_in_groups(bot: Bot, session: RecordingSession) -> None:
+    register = FakeRegister()
+    dispatcher = make_dispatcher(register)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/start", "group"))
+    assert register.calls == []
+    assert sent_texts(session) == []
+
+
+async def test_a_name_with_markup_is_shown_as_it_is(bot: Bot, session: RecordingSession) -> None:
+    dispatcher = make_dispatcher(FakeRegister(region_set=True))
+    name = "<b>Tom</i> & <3"
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, name))
+    assert f"Player registered: {name}." in sent_texts(session)[-1][1]
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, name, "/status"))
+    assert f"Player: {name}\n" in sent_texts(session)[-1][1]
+
+
+async def test_a_message_that_cannot_be_edited_is_replaced(
+    bot: Bot, session: RecordingSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dispatcher = make_dispatcher(FakeRegister())
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Europe", accessible=False))
+    assert "Berlin · 13:05" in buttons_of_last(session)
+
+    async def refuse(self: Message, text: str, **_: object) -> None:
+        error = "Bad Request: message can't be edited"
+        raise TelegramBadRequest(EditMessageText(text=text), error)
+
+    monkeypatch.setattr(Message, "edit_text", refuse)
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Asia"))
+    assert "Ulaanbaatar · 20:05" in buttons_of_last(session)
+    assert len(sent_texts(session)) == 3
+
+
+async def test_buttons_are_answered_first_and_work_without_an_answer(
+    bot: Bot, session: RecordingSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dispatcher = make_dispatcher(FakeRegister())
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Europe"))
+    assert [type(m) for m in session.requests[-2:]] == [AnswerCallbackQuery, EditMessageText]
+
+    # Even a button no handler knows stops loading.
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "gone"))
+    assert isinstance(session.requests[-1], AnswerCallbackQuery)
+
+    async def refuse(self: CallbackQuery, **_: object) -> None:
+        raise TelegramBadRequest(
+            AnswerCallbackQuery(callback_query_id=self.id), "Bad Request: query is too old"
+        )
+
+    monkeypatch.setattr(CallbackQuery, "answer", refuse)
+    await dispatcher.feed_update(bot, button_update(ADMIN_ID, "tz:region:Asia"))
+    assert "Ulaanbaatar · 20:05" in buttons_of_last(session)
+
+
+async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: RecordingSession) -> None:
+    exclusions = FakeExclusions()
+    exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
+    dispatcher = make_dispatcher(FakeRegister(region_set=True), exclusions=exclusions)
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    screens: dict[str, dict[str, Any]] = {
+        "Daily Quest": {"Walk": {}},
+        "Status": {},
+        "Settings": {
+            "Limits": {},
+            "Timezone": {"Europe": {}},
+            "Invite": {"Issue link": {}},
+            "Delete data": {},
+        },
+    }
+
+    async def walk(children: Mapping[str, Mapping[str, Any]], parent: str) -> None:
+        for label, deeper in children.items():
+            screen = await tap(dispatcher, bot, session, label)
+            markup = screen.reply_markup
+            assert markup is not None
+            assert "« Back" in [button.text for button in markup.inline_keyboard[-1]]
+            await walk(deeper, screen.text or "")
+            assert (await tap(dispatcher, bot, session, "« Back")).text == parent
+
+    main = sent_texts(session)[-1][1]
+    assert "Signal stable. Player: Purev.\nDaily Quest: 0 of 4 complete\nLevel 1" in main
+    await walk(screens, main)
+    assert len(sent_texts(session)) == 1  # every screen replaced the one before
+
+
+async def test_only_admins_see_the_invite_button(bot: Bot, session: RecordingSession) -> None:
+    exclusions = FakeExclusions()
+    exclusions.keys[1] = []
+    dispatcher = make_dispatcher(FakeRegister(region_set=True), exclusions=exclusions)
+    await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/start good"))
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, "menu:settings"))
+    settings = session.requests[-1]
+    assert isinstance(settings, EditMessageText)
+    assert "Cannot do: nothing marked" in visible(settings.text)
+    assert list(buttons(settings)) == ["Limits", "Timezone", "Delete data", "« Back"]
+
+
+async def test_menus_wait_for_the_limits(bot: Bot, session: RecordingSession) -> None:
+    dispatcher = make_dispatcher(FakeRegister(region_set=True))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    for action in ("menu:main", "menu:settings"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+        assert buttons_of_last(session)["« Back"] == "tz:regions"  # the step before
+        assert "Confirm" in buttons_of_last(session)
+        await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
+        assert isinstance(session.requests[-1], AnswerCallbackQuery)

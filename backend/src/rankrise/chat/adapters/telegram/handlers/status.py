@@ -4,7 +4,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
 from rankrise.chat.adapters.telegram import replies
-from rankrise.chat.application.quest import STATUS_ACTION
+from rankrise.chat.application.navigation import STATUS
 from rankrise.chat.application.status import StatusMenu
 from rankrise.identity.api import PlatformAccount, Provider
 
@@ -25,5 +25,5 @@ def build_router() -> Router:
     """A fresh router per dispatcher; aiogram routers attach to only one parent."""
     router = Router(name="status")
     router.message.register(on_status, Command("status"), F.chat.type == ChatType.PRIVATE)
-    router.callback_query.register(on_button, F.data == STATUS_ACTION)
+    router.callback_query.register(on_button, F.data == STATUS)
     return router

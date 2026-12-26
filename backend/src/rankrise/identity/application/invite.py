@@ -16,9 +16,12 @@ class CreateInvite:
         self._policy = policy
         self._clock = clock
 
+    def allowed(self, account: PlatformAccount) -> bool:
+        return self._policy.is_admin(account)
+
     async def __call__(self, account: PlatformAccount) -> Invite | None:
         """The new invite, or None if the account is not an admin."""
-        if not self._policy.is_admin(account):
+        if not self.allowed(account):
             return None
         now = self._clock.now()
         # 72 random bits, in characters Telegram allows in a t.me/<bot>?start=<code> link.
