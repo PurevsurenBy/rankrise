@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/PurevsurenBy/rankrise/compare/v0.13.0...v0.14.0) (2026-12-26)
+
+
+### Features
+
+* **chat:** add button menus and require a region first ([#36](https://github.com/PurevsurenBy/rankrise/issues/36)) ([abdd61d](https://github.com/PurevsurenBy/rankrise/commit/abdd61d670bc0eb32919c8ef4322f2b9377a5a86))
+
 ## [0.13.0](https://github.com/PurevsurenBy/rankrise/compare/v0.12.0...v0.13.0) (2026-12-25)
 
 
