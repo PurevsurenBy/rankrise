@@ -1,5 +1,7 @@
 from datetime import UTC, date, datetime
 
+import pytest
+
 from rankrise.chat.domain import voice
 
 BUILD = voice.BuildInfo(version="0.1.0")
@@ -25,6 +27,7 @@ def test_main_menu() -> None:
         "Signal stable. Player: <b>Purev</b>.\n"
         "<blockquote>Daily Quest: <b>1 of 4</b> complete\n"
         "Rank <b>D</b> · Level <b>4</b> · 140 of 260 XP\n"
+        "▰▰▰▰▰▱▱▱▱▱ 53%\n"
         "Streak: <b>3 days</b></blockquote>\n"
         "<i>build 0.1.0</i>"
     )
@@ -45,8 +48,7 @@ def test_daily_quest() -> None:
     text = voice.daily_quest(
         [("Walk · 20 min", True), ("Reading · 5 of 15 min", False)],
         physical=True,
-        level=voice.level_line(4, 140, 260),
-        xp_today=40,
+        level=voice.level_line(4, 140, 260, 40),
         streak=3,
         paused=False,
     )
@@ -56,6 +58,7 @@ def test_daily_quest() -> None:
         "<blockquote>✓ Walk · 20 min\n"
         "▢ Reading · 5 of 15 min</blockquote>\n"
         "Level <b>4</b> · 140 of 260 XP · 40 today\n"
+        "▰▰▰▰▰▱▱▱▱▱ 53%\n"
         "Streak: <b>3 days</b>\n"
         "Select a task to record progress.\n"
         "<i>Stop any exercise that hurts.\n"
@@ -74,6 +77,7 @@ def test_status() -> None:
         "<blockquote>Rank <b>D</b> · 25% more XP\n"
         "Next: rank <b>C</b> at level 15\n"
         "Level <b>4</b> · 140 of 260 XP\n"
+        "▰▰▰▰▰▱▱▱▱▱ 53%\n"
         "Total: <b>490 XP</b>\n"
         "Streak: <b>3 days</b></blockquote>\n"
         "<b>Stats</b>\n"
@@ -94,6 +98,14 @@ def test_a_failed_penalty_names_what_it_cost() -> None:
     assert voice.penalty_failed(150, 4) == f"{failed} You fell to <b>level 4</b>."
     both = f"{failed} You fell to <b>level 5 and rank E</b>."
     assert voice.penalty_failed(150, 5, "E") == both
+
+
+@pytest.mark.parametrize(
+    ("done", "bar"),
+    [(0, "▱▱▱▱▱▱▱▱▱▱ 0%"), (25, "▰▰▰▰▰▱▱▱▱▱ 50%"), (49, "▰▰▰▰▰▰▰▰▰▱ 98%"), (50, "▰▰▰▰▰▰▰▰▰▰ 100%")],
+)
+def test_a_progress_bar_is_full_only_at_the_end(done: int, bar: str) -> None:
+    assert voice.progress_bar(done, 50) == bar
 
 
 def test_values_are_escaped() -> None:
@@ -145,8 +157,7 @@ def test_a_penalty_has_a_block_of_its_own() -> None:
     text = voice.daily_quest(
         [("Walk · 10 min", True), ("Squats · 30", True)],
         physical=True,
-        level=voice.level_line(1, 10, 50),
-        xp_today=10,
+        level=voice.level_line(1, 10, 50, 10),
         streak=0,
         paused=False,
         penalty=[penalty],
@@ -158,4 +169,5 @@ def test_a_penalty_has_a_block_of_its_own() -> None:
         "<b>🟥 PENALTY QUEST</b>\n"
         "<blockquote>▢ Push-ups · 20\nDue today.</blockquote>\n"
         "Level <b>1</b> · 10 of 50 XP · 10 today\n"
+        "▰▰▱▱▱▱▱▱▱▱ 20%\n"
     )

@@ -171,8 +171,8 @@ def local_day(player: Player, clock: Clock) -> date:
     return clock.now().astimezone(ZoneInfo(player.timezone)).date()
 
 
-def level_line(level: Level) -> str:
-    return voice.level_line(level.number, level.xp, level.xp_to_next)
+def level_line(level: Level, xp_today: int | None = None) -> str:
+    return voice.level_line(level.number, level.xp, level.xp_to_next, xp_today)
 
 
 def lost_notices(lost: Lost | None) -> list[str]:
@@ -330,8 +330,7 @@ class QuestMenu:
         text = voice.daily_quest(
             [(item.summary, item.complete) for item in quest],
             physical=any(item.task.physical for item in quest),
-            level=level_line(settlement.level),
-            xp_today=settlement.xp_today,
+            level=level_line(settlement.level, settlement.xp_today),
             streak=settlement.streak,
             paused=settlement.paused,
             penalty=penalty_lines(penalty, settlement.lost, block=True),
