@@ -167,7 +167,12 @@ class FakeAwards:
         return sum(award.xp for award in self.days.get((user_id, day), ()))
 
     async def total_xp(self, user_id: int, through: date | None = None) -> int:
-        return sum(award.xp for award in self._of(user_id))
+        return sum(
+            award.xp
+            for (owner, day), awards in self.days.items()
+            if owner == user_id and (through is None or day <= through)
+            for award in awards
+        )
 
     async def take_xp(self, user_id: int, day: date, xp: int) -> None:
         self.taken[user_id, day] = xp
@@ -665,7 +670,10 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
     assert "reached" not in await press("+5")  # said once
     await press("« Back")
     status = await press("Status")
-    assert "Player: Purev\nLevel 2 · 10 of 110 XP\nTotal: 60 XP" in status
+    assert (
+        "Player: Purev\nRank E\nNext: rank D at level 6\nLevel 2 · 10 of 110 XP\nTotal: 60 XP"
+        in status
+    )
     assert "Vitality: 1" in status
     assert f"{other.stat.capitalize()}: 1" in status
 
@@ -927,7 +935,7 @@ async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: Recordin
             assert (await tap(dispatcher, bot, session, "« Back")).text == parent
 
     main = sent_texts(session)[-1][1]
-    assert "Signal stable. Player: Purev.\nDaily Quest: 0 of 4 complete\nLevel 1" in main
+    assert "Signal stable. Player: Purev.\nDaily Quest: 0 of 4 complete\nRank E · Level 1" in main
     await walk(screens, main)
     assert len(sent_texts(session)) == 1  # every screen replaced the one before
 
@@ -1075,6 +1083,49 @@ async def test_a_cleared_day_needs_no_shield(bot: Bot, session: RecordingSession
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/rest"))
     assert "Today: quest cleared" in sent_texts(session)[-1][1]
     assert list(buttons_of_last(session)) == ["Start sick mode", "« Back"]
+
+
+async def test_a_promotion_is_announced_once_and_pays_from_the_next_day(
+    bot: Bot, session: RecordingSession
+) -> None:
+    exclusions, awards = FakeExclusions(), FakeAwards()
+    penalties, clock = FakePenalties(), FakeClock(NOW)
+    exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
+    today = NOW.date()
+    tomorrow = today + timedelta(days=1)
+    awards.days[1, today - timedelta(days=1)] = [Award("walk", 940)]  # rank D starts at 950
+    penalties.due[1, tomorrow] = Penalty("walk", 20)
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True),
+        exclusions=exclusions,
+        awards=awards,
+        penalties=penalties,
+        clock=clock,
+    )
+
+    async def press(label: str) -> str:
+        return (await tap(dispatcher, bot, session, label)).text or ""
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Rank E · Level 5 · 330 of 340 XP" in sent_texts(session)[-1][1]
+    await press("Daily Quest")
+    await press("Walk")
+    promoted = await press("+10")
+    assert "Level 6 reached.\nRank D reached. You earn 25% more XP from tomorrow." in promoted
+    quest = await press("+10")
+    assert "reached" not in quest  # said once
+    assert "30 today" in quest  # still without the bonus
+    await press("« Back")
+    assert "Rank D · 25% more XP\nNext: rank C at level 15\nLevel 6" in await press("Status")
+
+    clock.advance(timedelta(days=1))
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Clearing it earns 18 XP." in await press("Penalty Quest")
+    assert "Penalty lifted. 18 XP earned." in await press("+20")
+    await press("« Back")
+    await press("Walk")
+    await press("+20")
+    assert awards.days[1, tomorrow][-1] == Award("walk", 37, "vitality")
 
 
 async def test_clearing_a_penalty_quest(bot: Bot, session: RecordingSession) -> None:

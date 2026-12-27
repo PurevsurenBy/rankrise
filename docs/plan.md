@@ -12,8 +12,8 @@ Rankrise is an invite-only chat bot that turns daily habits into an RPG.
 - Each player has a **Daily Quest** of four habit tasks that the System assigns.
 - Completing tasks earns **XP**, which raises the player's **level**. Tasks also
   raise **stats**.
-- Levels unlock **Rank Trials**. Passing one promotes the player through the
-  ranks **E, D, C, B, A, S**.
+- Levels promote the player through the ranks **E, D, C, B, A, S**. A higher rank
+  earns more XP.
 - Missing a Daily Quest issues a **Penalty Quest** for the next day.
 - **Streaks**, **titles** and **safety rails** (rest shields, sick mode) shape
   long-term behaviour without punishing real life.
@@ -56,7 +56,7 @@ Hard rules:
 | Context | Owns |
 |---|---|
 | `identity` | Users, platform identities, invites, deletion and tombstones |
-| `game` | XP, levels, ranks, stats, streaks, titles, Rank Trials |
+| `game` | XP, levels, ranks, stats, streaks, titles |
 | `quests` | Quest catalog, Daily Quests, Penalty Quests, progress, scaling |
 | `ai` | Optional LLM features such as flavour text and quest suggestions (M5) |
 | `chat` | Platform adapters (Telegram, later Discord), the System voice, conversation flows |
@@ -106,8 +106,9 @@ Import rules, enforced by import-linter in CI:
   counts once.
 - `xp_awards` (M3b): XP and stat points per player, local day and source (a task or the
   full clear). A day's rows are replaced whenever its progress changes, so repeating is
-  safe and corrections count. Total XP, level, stats and the streak are
-  calculated from them.
+  safe and corrections count. Total XP, level, rank, stats and the streak are
+  calculated from them. A day earns the XP bonus of the rank it started with, so a
+  promotion never changes XP already earned.
 - `rest_days` (M4a): each local day covered by a rest shield or sick mode (`user_id`,
   `day`, `cover`). Sick mode stores its days in advance and ending it removes those left.
 - `penalty_quests` (M4b): the Penalty Quest due on a local day (`user_id`, `day`,

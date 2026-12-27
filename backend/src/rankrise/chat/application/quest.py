@@ -15,7 +15,7 @@ from rankrise.chat.application.navigation import (
 from rankrise.chat.application.region import ask_region
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import MAX_PER_ROW, Button, Reply, Rows, in_pages, in_pairs, in_rows
-from rankrise.game.api import Level, Settlement, TaskResult
+from rankrise.game.api import Level, Reached, Settlement, TaskResult
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
 from rankrise.quests.api import CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
@@ -177,8 +177,13 @@ def penalty_lines(penalty: TaskProgress | None, xp_lost: int, *, block: bool = F
     return lines
 
 
-def _level_notices(settlement: Settlement) -> list[str]:
-    return [voice.level_reached(settlement.level.number)] if settlement.leveled_up else []
+def reached_notices(reached: Reached | None) -> list[str]:
+    if reached is None:
+        return []
+    notices = [voice.level_reached(reached.level)]
+    if reached.rank is not None:
+        notices.append(voice.rank_reached(reached.rank.name, reached.rank.bonus))
+    return notices
 
 
 class QuestMenu:
@@ -280,7 +285,7 @@ class QuestMenu:
         # Stay on an unfinished task, to add more or fix a mistake.
         quest = await self._log.on(player.user_id, today) or ()
         settlement = await self._settle(player, today, quest)
-        return self._task(item, today, _level_notices(settlement))
+        return self._task(item, today, reached_notices(settlement.reached))
 
     @staticmethod
     def _task(item: TaskProgress, today: date, notices: Sequence[str] = ()) -> Reply:
@@ -311,7 +316,7 @@ class QuestMenu:
             streak=settlement.streak,
             paused=settlement.paused,
             penalty=penalty_lines(penalty, settlement.xp_lost, block=True),
-            notices=[*([notice] if notice else []), *_level_notices(settlement)],
+            notices=[*([notice] if notice else []), *reached_notices(settlement.reached)],
         )
         return Reply(text, quest_buttons(quest, today, penalty=penalty is not None))
 

@@ -8,7 +8,6 @@ from rankrise.chat.application.quest import PenaltyPort
 from rankrise.chat.application.status import ProfilePort
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Button, Reply
-from rankrise.game.api import PENALTY_CLEAR_XP
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
 
@@ -58,7 +57,7 @@ class PenaltyReminder:
             penalty.summary,
             complete=False,
             physical=penalty.task.physical,
-            xp=PENALTY_CLEAR_XP,
+            xp=profile.penalty_clear_xp,
             notices=[voice.penalty_failed(profile.xp_lost)] if profile.xp_lost else [],
         )
         try:

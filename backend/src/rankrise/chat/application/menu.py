@@ -53,6 +53,7 @@ class MainMenu:
             player.display_name,
             complete=sum(item.complete for item in quest),
             tasks=len(quest),
+            rank=profile.level.rank.name,
             level=level_line(profile.level),
             streak=profile.streak,
             paused=profile.paused,
