@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/PurevsurenBy/rankrise/compare/v0.21.0...v0.22.0) (2026-12-27)
+
+
+### Features
+
+* **chat:** show the rank next to the player's name ([#54](https://github.com/PurevsurenBy/rankrise/issues/54)) ([2585fc6](https://github.com/PurevsurenBy/rankrise/commit/2585fc68bc4191e93d1eecf47db6f2776c20284e))
+
 ## [0.21.0](https://github.com/PurevsurenBy/rankrise/compare/v0.20.0...v0.21.0) (2026-12-27)
 
 
