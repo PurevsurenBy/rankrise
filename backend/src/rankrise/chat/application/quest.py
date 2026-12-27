@@ -24,7 +24,7 @@ from rankrise.chat.domain.reply import (
     in_rows,
     shortened,
 )
-from rankrise.game.api import Level, Reached, Settlement, TaskResult
+from rankrise.game.api import Level, Lost, Reached, Settlement, TaskResult
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
 from rankrise.quests.api import CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
@@ -175,12 +175,21 @@ def level_line(level: Level) -> str:
     return voice.level_line(level.number, level.xp, level.xp_to_next)
 
 
-def penalty_lines(penalty: TaskProgress | None, xp_lost: int, *, block: bool = False) -> list[str]:
+def lost_notices(lost: Lost | None) -> list[str]:
+    if lost is None:
+        return []
+    rank = None if lost.rank is None else lost.rank.name
+    return [voice.penalty_failed(lost.xp, lost.level, rank)]
+
+
+def penalty_lines(
+    penalty: TaskProgress | None, lost: Lost | None, *, block: bool = False
+) -> list[str]:
     """What yesterday's Penalty Quest cost if it failed, and the one due today.
 
     The one due today is a single line, or a block of its own.
     """
-    lines = [voice.penalty_failed(xp_lost)] if xp_lost else []
+    lines = lost_notices(lost)
     if penalty is not None:
         show = voice.penalty_block if block else voice.penalty_line
         lines.append(show(penalty.summary, complete=penalty.complete))
@@ -325,7 +334,7 @@ class QuestMenu:
             xp_today=settlement.xp_today,
             streak=settlement.streak,
             paused=settlement.paused,
-            penalty=penalty_lines(penalty, settlement.xp_lost, block=True),
+            penalty=penalty_lines(penalty, settlement.lost, block=True),
             notices=[*([notice] if notice else []), *reached_notices(settlement.reached)],
         )
         return Reply(text, quest_buttons(quest, today, penalty=penalty is not None))

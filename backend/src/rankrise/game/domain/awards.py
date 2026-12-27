@@ -12,6 +12,7 @@ CLEAR_STAT = "focus"
 PENALTY_SOURCE = "penalty"  # takes XP away
 PENALTY_CLEAR_SOURCE = "penalty_clear"
 PENALTY_CLEAR_XP = 15  # less than any missed Daily Quest costs
+PENALTY_FAIL_XP = 150  # about what a full day earns
 
 
 @dataclass(frozen=True, slots=True)

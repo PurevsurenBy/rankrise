@@ -16,7 +16,7 @@ from rankrise.chat.application.region import ask_region
 from rankrise.chat.application.status import ProfilePort
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Reply
-from rankrise.game.api import Reached
+from rankrise.game.api import Profile, Reached
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
 from rankrise.quests.api import TaskProgress
@@ -64,12 +64,11 @@ class PenaltyMenu:
         # Rest lifts a penalty that is due the same day.
         if item is None or profile.covered:
             return Reply(voice.no_penalty(), ((back(QUEST),),))
-        xp = profile.penalty_clear_xp
         if action == PENALTY:
-            return await self._settled(player, item, today, xp)
+            return await self._settled(player, item, today, profile)
         day, _, choice = action.removeprefix(PREFIX).partition(":")
         if day != str(today):
-            return self._show(item, today, xp, [voice.DAY_OVER])
+            return self._show(item, today, profile, [voice.DAY_OVER])
         if choice == FIX:
             text = voice.fix_total(item.summary, title=voice.PENALTY_QUEST)
             return Reply(text, fix_buttons(item, f"{PREFIX}{today}"))
@@ -80,20 +79,25 @@ class PenaltyMenu:
             and await self._penalties.record(player.user_id, today, int(total))
         ):
             item = TaskProgress(item.task, int(total))
-        return await self._settled(player, item, today, xp)
+        return await self._settled(player, item, today, profile)
 
-    async def _settled(self, player: Player, item: TaskProgress, today: date, xp: int) -> Reply:
+    async def _settled(
+        self, player: Player, item: TaskProgress, today: date, profile: Profile
+    ) -> Reply:
         # Also when nothing was recorded: it repairs XP that a crash left behind.
         reached = await self._scores.settle_penalty(player.user_id, today, cleared=item.complete)
-        return self._show(item, today, xp, reached_notices(reached))
+        return self._show(item, today, profile, reached_notices(reached))
 
     @staticmethod
-    def _show(item: TaskProgress, today: date, xp: int, notices: Sequence[str] = ()) -> Reply:
+    def _show(
+        item: TaskProgress, today: date, profile: Profile, notices: Sequence[str] = ()
+    ) -> Reply:
         text = voice.penalty_quest(
             item.summary,
             complete=item.complete,
             physical=item.task.physical,
-            xp=xp,
+            clear_xp=profile.penalty_clear_xp,
+            fail_xp=profile.penalty_fail_xp,
             notices=notices,
         )
         return Reply(text, add_buttons(item, f"{PREFIX}{today}"))

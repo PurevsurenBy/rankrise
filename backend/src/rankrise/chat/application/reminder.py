@@ -4,7 +4,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from rankrise.chat.application.navigation import PENALTY
-from rankrise.chat.application.quest import PenaltyPort
+from rankrise.chat.application.quest import PenaltyPort, lost_notices
 from rankrise.chat.application.status import ProfilePort
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Button, Reply
@@ -57,8 +57,9 @@ class PenaltyReminder:
             penalty.summary,
             complete=False,
             physical=penalty.task.physical,
-            xp=profile.penalty_clear_xp,
-            notices=[voice.penalty_failed(profile.xp_lost)] if profile.xp_lost else [],
+            clear_xp=profile.penalty_clear_xp,
+            fail_xp=profile.penalty_fail_xp,
+            notices=lost_notices(profile.lost),
         )
         try:
             await self._send(account, Reply(text, ((Button("Open Penalty Quest", PENALTY),),)))

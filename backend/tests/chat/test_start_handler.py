@@ -51,7 +51,7 @@ from rankrise.quests.api import CATALOG, Task, TaskProgress
 from rankrise.quests.application.penalty import PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
-from rankrise.quests.domain.penalty import Penalty
+from rankrise.quests.domain.penalty import ClosedDays, Penalty
 from tests.telegram_fakes import (
     RecordingSession,
     button_update,
@@ -172,6 +172,10 @@ class FakeAwards:
             for (owner, day), awards in self.days.items()
             if owner == user_id and (through is None or day <= through)
             for award in awards
+        ) - sum(
+            xp
+            for (owner, day), xp in self.taken.items()
+            if owner == user_id and (through is None or day <= through)
         )
 
     async def take_xp(self, user_id: int, day: date, xp: int) -> None:
@@ -221,10 +225,10 @@ class FakePenalties:
     async def replace(self, user_id: int, day: date, penalty: Penalty) -> None:
         self.due[user_id, day] = penalty
 
-    async def closed_through(self, user_id: int) -> date | None:
+    async def closed(self, user_id: int) -> ClosedDays | None:
         raise NotImplementedError
 
-    async def close(self, user_id: int, day: date) -> None:
+    async def close(self, user_id: int, closed: ClosedDays) -> None:
         raise NotImplementedError
 
 
@@ -1172,7 +1176,7 @@ async def test_clearing_a_penalty_quest(bot: Bot, session: RecordingSession) -> 
     quest = await press("Daily Quest")
     assert "🟥 PENALTY QUEST\n▢ Push-ups · 20\nDue today." in quest
     opened = await press("Penalty Quest")
-    assert "lose half of the XP earned in your current level" in opened
+    assert "lose 150 XP.\nThat can cost you your level and rank." in opened
     assert "Clearing it earns 15 XP." in opened
     assert "Stop any exercise that hurts." in opened
     old_button = buttons_of_last(session)["+5"]
@@ -1221,7 +1225,8 @@ async def test_rest_hides_a_penalty_and_a_failed_one_is_reported(
     today = NOW.date()
     penalties.due[1, today] = Penalty("push_ups", 20)
     rest_days.days[1] = {today: Cover.SHIELD}
-    awards.taken[1, today - timedelta(days=1)] = 12
+    awards.days[1, today - timedelta(days=2)] = [Award("walk", 1000)]
+    awards.taken[1, today - timedelta(days=1)] = 187
     dispatcher = make_dispatcher(
         FakeRegister(region_set=True),
         exclusions=exclusions,
@@ -1233,7 +1238,7 @@ async def test_rest_hides_a_penalty_and_a_failed_one_is_reported(
     for command in ("/start", "/quest"):
         await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", command))
         text = sent_texts(session)[-1][1]
-        assert "Penalty Quest failed yesterday. 12 XP removed." in text
+        assert "failed yesterday. 187 XP removed. You fell to level 5 and rank E." in text
         assert "due today" not in text.lower()
         assert "Penalty Quest" not in buttons_of_last(session)
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, "penalty:open"))

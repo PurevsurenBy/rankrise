@@ -57,7 +57,7 @@ class MainMenu:
             level=level_line(profile.level),
             streak=profile.streak,
             paused=profile.paused,
-            penalty=penalty_lines(penalty, profile.xp_lost),
+            penalty=penalty_lines(penalty, profile.lost),
             build=self._build,
         )
         due = penalty is not None and not penalty.complete

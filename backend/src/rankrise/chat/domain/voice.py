@@ -298,12 +298,23 @@ def penalty_block(summary: str, *, complete: bool) -> str:
     return "\n".join([title, _quote([f"{box} {escape(summary)}", state])])
 
 
-def penalty_failed(xp: int) -> str:
-    return f"Penalty Quest failed yesterday. {_bold(f'{xp} XP')} removed."
+def penalty_failed(xp: int, level: int | None = None, rank: str | None = None) -> str:
+    """With the level and the rank the player fell to, if they did."""
+    line = f"Penalty Quest failed yesterday. {_bold(f'{xp} XP')} removed."
+    if level is None:
+        return line
+    fell_to = f"level {level}" if rank is None else f"level {level} and rank {rank}"
+    return f"{line} You fell to {_bold(fell_to)}."
 
 
 def penalty_quest(
-    summary: str, *, complete: bool, physical: bool, xp: int, notices: Sequence[str] = ()
+    summary: str,
+    *,
+    complete: bool,
+    physical: bool,
+    clear_xp: int,
+    fail_xp: int,
+    notices: Sequence[str] = (),
 ) -> str:
     """`notices` are finished lines from this module."""
     if complete:
@@ -312,10 +323,10 @@ def penalty_quest(
                 _header("PENALTY QUEST", CLEARED),
                 *notices,
                 _bold(summary),
-                f"Penalty lifted. {_bold(f'{xp} XP')} earned.",
+                f"Penalty lifted. {_bold(f'{clear_xp} XP')} earned.",
             ]
         )
-    hints = [f"This comes on top of today's quest. Clearing it earns {xp} XP."]
+    hints = [f"This comes on top of today's quest. Clearing it earns {clear_xp} XP."]
     if physical:
         hints.append("Stop any exercise that hurts.")
     return "\n".join(
@@ -324,7 +335,8 @@ def penalty_quest(
             *notices,
             "Yesterday's quest was not cleared.",
             _quote([_bold(summary)]),
-            "Clear it by midnight, or lose half of the XP earned in your current level.",
+            f"Clear it by midnight, or lose {_bold(f'{fail_xp} XP')}.",
+            "That can cost you your level and rank.",
             f"<i>{'\n'.join(hints)}</i>",
         ]
     )

@@ -1,8 +1,9 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Protocol
 
 from rankrise.quests.application.tasks import AssignedTasks, Ranks
-from rankrise.quests.domain.penalty import Penalty, pick_penalty
+from rankrise.quests.domain.penalty import ClosedDays, Penalty, pick_penalty
 from rankrise.quests.domain.progress import TaskProgress
 
 DAY = timedelta(days=1)
@@ -19,11 +20,11 @@ class PenaltyRepository(Protocol):
 
     async def replace(self, user_id: int, day: date, penalty: Penalty) -> None: ...
 
-    async def closed_through(self, user_id: int) -> date | None:
-        """The last day that was closed, or None if none was yet."""
+    async def closed(self, user_id: int) -> ClosedDays | None:
+        """None if no day was closed yet."""
         ...
 
-    async def close(self, user_id: int, day: date) -> None: ...
+    async def close(self, user_id: int, closed: ClosedDays) -> None: ...
 
 
 class DayRecords(Ranks, Protocol):
@@ -32,6 +33,10 @@ class DayRecords(Ranks, Protocol):
     async def is_cleared(self, user_id: int, day: date) -> bool: ...
 
     async def is_covered(self, user_id: int, day: date) -> bool: ...
+
+    async def is_active(self, user_id: int, day: date) -> bool:
+        """Whether the player recorded any progress."""
+        ...
 
     async def take_penalty_xp(self, user_id: int, day: date) -> None:
         """Take XP for a failed Penalty Quest. Repeating it takes nothing more."""
@@ -77,29 +82,32 @@ class EndOfDay:
         self._records = records
 
     async def close_until(self, user_id: int, today: date) -> None:
-        closed = await self._repository.closed_through(user_id)
+        closed = await self._repository.closed(user_id)
         if closed is None:
             # The first day is free: it may have started minutes before midnight. Without
             # an answer about limits there is no quest yet, and so nothing to close.
             if await self._tasks.exclusions(user_id) is not None:
-                await self._repository.close(user_id, today)
+                await self._repository.close(user_id, ClosedDays(today))
             return
-        day = closed + DAY
-        while day < today:
-            await self._close(user_id, day, today)
-            await self._repository.close(user_id, day)
-            day += DAY
+        while closed.through + DAY < today:
+            closed = await self._close(user_id, closed, today)
+            await self._repository.close(user_id, closed)
 
-    async def _close(self, user_id: int, day: date, today: date) -> None:
+    async def _close(self, user_id: int, closed: ClosedDays, today: date) -> ClosedDays:
+        """Settle the day after those already closed."""
+        day = closed.through + DAY
         if await self._records.is_covered(user_id, day):
-            return
+            return replace(closed, through=day)
+        active = await self._records.is_active(user_id, day)
+        closed = ClosedDays(day, 0 if active else closed.missed_in_a_row + 1)
         due = await self._repository.load(user_id, day)
         if due is not None and not due.progress.complete:
             await self._records.take_penalty_xp(user_id, day)
         # After downtime, the time for a penalty of an older day has already passed.
-        if day + DAY != today or await self._records.is_cleared(user_id, day):
-            return
+        if closed.away or day + DAY != today or await self._records.is_cleared(user_id, day):
+            return closed
         assigned = await self._tasks.on(user_id, today)
         if assigned is not None:
             excluded = await self._tasks.exclusions(user_id) or ()
             await self._repository.issue(user_id, today, pick_penalty(assigned, excluded))
+        return closed
