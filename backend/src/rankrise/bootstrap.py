@@ -124,9 +124,9 @@ async def run_bot(settings: Settings) -> None:
         build = BuildInfo(version=settings.app_version)
         player_settings = build_player_settings(session_factory)
         scores = build_scores(session_factory)
-        tasks = build_assigned_tasks(session_factory)
-        quest_log = build_quest_log(session_factory)
-        penalties = build_penalty_quests(session_factory)
+        tasks = build_assigned_tasks(session_factory, scores)
+        quest_log = build_quest_log(session_factory, scores)
+        penalties = build_penalty_quests(session_factory, scores)
         quest = QuestMenu(player_settings, tasks, quest_log, scores, penalties, clock)
         main_menu = MainMenu(player_settings, quest_log, scores, penalties, build, clock)
         settings_menu = SettingsMenu(player_settings, tasks, create_invite.allowed, clock)
@@ -193,10 +193,11 @@ async def send_reminders(settings: Settings) -> None:
     try:
         clock = await build_clock(settings, engine)
         session_factory = db.create_session_factory(engine)
+        scores = build_scores(session_factory)
         async with telegram_sender(settings.telegram_bot_token.get_secret_value()) as send:
             reminder = PenaltyReminder(
-                build_penalty_quests(session_factory),
-                build_scores(session_factory),
+                build_penalty_quests(session_factory, scores),
+                scores,
                 SqlSentReminders(session_factory),
                 send,
                 clock,

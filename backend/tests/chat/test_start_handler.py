@@ -31,7 +31,7 @@ from rankrise.chat.api import (
     run_polling,
 )
 from rankrise.chat.application.quest import add_buttons, fix_buttons, task_action
-from rankrise.chat.domain.reply import MAX_PER_ROW, MAX_ROWS
+from rankrise.chat.domain.reply import MAX_PER_ROW, MAX_ROWS, Rows
 from rankrise.chat.domain.timezones import REGIONS
 from rankrise.game.application.rest import Rest
 from rankrise.game.application.scores import Scores
@@ -260,6 +260,11 @@ class FakeDelete:
         return DeletionOutcome.DELETED
 
 
+def assigned_to(exclusions: FakeExclusions) -> AssignedTasks:
+    """The tasks of players without any XP."""
+    return AssignedTasks(exclusions, Scores(FakeAwards(), FakeRestDays()))
+
+
 def make_dispatcher(
     register: FakeRegister,
     before_update: BeforeUpdate | None = None,
@@ -274,10 +279,10 @@ def make_dispatcher(
 ) -> Dispatcher:
     settings = FakeSettings(register)
     clock = clock or FakeClock(NOW)
-    tasks = AssignedTasks(exclusions or FakeExclusions())
     awards, rest_days = awards or FakeAwards(), rest_days or FakeRestDays()
-    penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
     scores = Scores(awards, rest_days)
+    tasks = AssignedTasks(exclusions or FakeExclusions(), scores)
+    penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
     log = QuestLog(tasks, progress or FakeProgress())
     quest = QuestMenu(settings, tasks, log, scores, penalty_quests, clock)
     invites = invites or FakeCreateInvite()
@@ -659,7 +664,7 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
         return (await tap(dispatcher, bot, session, label)).text or ""
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
-    quest = await AssignedTasks(exclusions).on(1, NOW.date()) or ()
+    quest = await assigned_to(exclusions).on(1, NOW.date()) or ()
     other = next(task for task in quest if task.key != "walk")
     progress.done[1, NOW.date()] = {other.key: other.target or 1}
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
@@ -717,7 +722,7 @@ async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingS
     day = str(NOW.date())
     [(key, name)] = [
         (task.key, task.name)
-        for task in await AssignedTasks(exclusions).on(1, NOW.date()) or ()
+        for task in await assigned_to(exclusions).on(1, NOW.date()) or ()
         if task.target is None
     ][:1]
 
@@ -1014,14 +1019,27 @@ async def test_buttons_sent_before_there_were_pages_still_work(
         assert "« Back" in buttons_of_last(session)
 
 
+@pytest.mark.parametrize("rank", range(6))
 @pytest.mark.parametrize("task", CATALOG, ids=lambda task: task.key)
-def test_amounts_and_totals_fit_below_one_message(task: Task) -> None:
+def test_amounts_and_totals_fit_below_one_message(task: Task, rank: int) -> None:
+    task = task.at_rank(rank)
     for done in TaskProgress(task).choices:
         item = TaskProgress(task, done)
         opens = task_action(item, NOW.date())
         for rows in (add_buttons(item, opens), fix_buttons(item, opens)):
             assert len(rows) <= MAX_ROWS
             assert max(len(row) for row in rows) <= MAX_PER_ROW
+
+
+def test_a_long_choice_keeps_the_smallest_and_the_full_amount() -> None:
+    squats = next(task for task in CATALOG if task.key == "squats").at_rank(5)
+
+    def labels(rows: Rows) -> list[str]:
+        return [button.label for row in rows[:-1] for button in row]
+
+    item = TaskProgress(squats)
+    assert labels(add_buttons(item, "x")) == ["+5", "+15", "+25", "+35", "+45", "+55"]
+    assert labels(fix_buttons(item, "x")) == ["0", "10", "20", "30", "40", "50", "55"]
 
 
 async def test_rest_shields_and_sick_mode(bot: Bot, session: RecordingSession) -> None:
@@ -1073,7 +1091,7 @@ async def test_rest_shields_and_sick_mode(bot: Bot, session: RecordingSession) -
 async def test_a_cleared_day_needs_no_shield(bot: Bot, session: RecordingSession) -> None:
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = []
-    quest = await AssignedTasks(exclusions).on(1, NOW.date()) or ()
+    quest = await assigned_to(exclusions).on(1, NOW.date()) or ()
     progress.done[1, NOW.date()] = {task.key: task.target or 1 for task in quest}
     dispatcher = make_dispatcher(
         FakeRegister(region_set=True), exclusions=exclusions, progress=progress
@@ -1111,10 +1129,12 @@ async def test_a_promotion_is_announced_once_and_pays_from_the_next_day(
     await press("Daily Quest")
     await press("Walk")
     promoted = await press("+10")
-    assert "Level 6 reached.\nRank D reached. You earn 25% more XP from tomorrow." in promoted
+    assert "Level 6 reached.\nRank D reached. From tomorrow: 25% more XP and" in promoted
+    assert "higher targets." in promoted
     quest = await press("+10")
     assert "reached" not in quest  # said once
-    assert "30 today" in quest  # still without the bonus
+    assert "✓ Walk · 20 min" in quest  # still at the old target
+    assert "30 today" in quest  # and without the bonus
     await press("« Back")
     assert "Rank D · 25% more XP\nNext: rank C at level 15\nLevel 6" in await press("Status")
 
@@ -1123,8 +1143,9 @@ async def test_a_promotion_is_announced_once_and_pays_from_the_next_day(
     assert "Clearing it earns 18 XP." in await press("Penalty Quest")
     assert "Penalty lifted. 18 XP earned." in await press("+20")
     await press("« Back")
-    await press("Walk")
-    await press("+20")
+    assert "Walk · 25 min" in await press("Walk")
+    assert "Walk · 20 of 25 min" in await press("+20")
+    await press("+5")
     assert awards.days[1, tomorrow][-1] == Award("walk", 37, "vitality")
 
 

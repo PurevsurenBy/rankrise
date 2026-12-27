@@ -14,7 +14,16 @@ from rankrise.chat.application.navigation import (
 )
 from rankrise.chat.application.region import ask_region
 from rankrise.chat.domain import voice
-from rankrise.chat.domain.reply import MAX_PER_ROW, Button, Reply, Rows, in_pages, in_pairs, in_rows
+from rankrise.chat.domain.reply import (
+    MAX_PER_ROW,
+    Button,
+    Reply,
+    Rows,
+    in_pages,
+    in_pairs,
+    in_rows,
+    shortened,
+)
 from rankrise.game.api import Level, Reached, Settlement, TaskResult
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
@@ -145,15 +154,16 @@ def add_buttons(item: TaskProgress, opens: str) -> Rows:
     """
     amounts = [
         Button(f"+{total - item.done}", _record_action(item, opens, total))
-        for total in item.choices
-        if total > item.done
+        for total in shortened([total for total in item.choices if total > item.done])
     ]
     fix = [Button("Fix total", f"{opens}:{FIX}")] if item.done else []
     return (*in_rows(amounts, MAX_PER_ROW), (*fix, back(QUEST)))
 
 
 def fix_buttons(item: TaskProgress, opens: str) -> Rows:
-    totals = [Button(str(total), _record_action(item, opens, total)) for total in item.choices]
+    totals = [
+        Button(str(total), _record_action(item, opens, total)) for total in shortened(item.choices)
+    ]
     return (*in_rows(totals, MAX_PER_ROW), (back(opens),))
 
 

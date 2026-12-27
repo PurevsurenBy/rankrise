@@ -10,7 +10,7 @@ from rankrise.quests.adapters.repository import (
 )
 from rankrise.quests.application.penalty import DayRecords, EndOfDay, PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
-from rankrise.quests.application.tasks import AssignedTasks
+from rankrise.quests.application.tasks import AssignedTasks, Ranks
 from rankrise.quests.domain.assignment import MAX_EXCLUSIONS
 from rankrise.quests.domain.catalog import CATALOG, Stat, Task
 from rankrise.quests.domain.progress import TaskProgress
@@ -29,17 +29,23 @@ __all__ = [
 ]
 
 
-def build_assigned_tasks(session_factory: async_sessionmaker[AsyncSession]) -> AssignedTasks:
-    return AssignedTasks(SqlExclusionRepository(session_factory))
+def build_assigned_tasks(
+    session_factory: async_sessionmaker[AsyncSession], ranks: Ranks
+) -> AssignedTasks:
+    return AssignedTasks(SqlExclusionRepository(session_factory), ranks)
 
 
-def build_quest_log(session_factory: async_sessionmaker[AsyncSession]) -> QuestLog:
-    return QuestLog(build_assigned_tasks(session_factory), SqlProgressRepository(session_factory))
+def build_quest_log(session_factory: async_sessionmaker[AsyncSession], ranks: Ranks) -> QuestLog:
+    return QuestLog(
+        build_assigned_tasks(session_factory, ranks), SqlProgressRepository(session_factory)
+    )
 
 
-def build_penalty_quests(session_factory: async_sessionmaker[AsyncSession]) -> PenaltyQuests:
+def build_penalty_quests(
+    session_factory: async_sessionmaker[AsyncSession], ranks: Ranks
+) -> PenaltyQuests:
     return PenaltyQuests(
-        build_assigned_tasks(session_factory), SqlPenaltyRepository(session_factory)
+        build_assigned_tasks(session_factory, ranks), SqlPenaltyRepository(session_factory)
     )
 
 
@@ -47,5 +53,7 @@ def build_end_of_day(
     session_factory: async_sessionmaker[AsyncSession], records: DayRecords
 ) -> EndOfDay:
     return EndOfDay(
-        build_assigned_tasks(session_factory), SqlPenaltyRepository(session_factory), records
+        build_assigned_tasks(session_factory, records),
+        SqlPenaltyRepository(session_factory),
+        records,
     )

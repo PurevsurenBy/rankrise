@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from rankrise.game.api import build_scores
 from rankrise.identity.adapters.orm import UserRow
 from rankrise.platform import db
 from rankrise.platform.clock import SystemClock
@@ -14,7 +15,8 @@ MONDAY = date(2026, 12, 21)
 
 async def test_recording_correcting_and_deleting_progress(engine: AsyncEngine) -> None:
     sessions = db.create_session_factory(engine)
-    tasks, quests = build_assigned_tasks(sessions), build_quest_log(sessions)
+    scores = build_scores(sessions)
+    tasks, quests = build_assigned_tasks(sessions, scores), build_quest_log(sessions, scores)
     async with sessions() as session, session.begin():
         users = [
             UserRow(display_name=name, timezone="UTC", created_at=SystemClock().now())

@@ -75,7 +75,7 @@ async def penalised_player(sessions: Sessions, telegram_id: int) -> int:
                     created_at=now,
                 )
             )
-    await build_assigned_tasks(sessions).exclude(user.id, ())
+    await build_assigned_tasks(sessions, build_scores(sessions)).exclude(user.id, ())
     await SqlPenaltyRepository(sessions).issue(user.id, TODAY, Penalty("push_ups", 20))
     return user.id
 
@@ -133,7 +133,7 @@ async def test_nothing_is_sent_without_a_reason(
     session: RecordingSession,
 ) -> None:
     cleared, resting = [await penalised_player(sessions, 970010 + n) for n in range(2)]
-    assert await build_penalty_quests(sessions).record(cleared, TODAY, 20)
+    assert await build_penalty_quests(sessions, build_scores(sessions)).record(cleared, TODAY, 20)
     await build_rest(sessions).use_shield(resting, TODAY)
     await bootstrap.send_reminders(with_token)
     assert session.requests == []

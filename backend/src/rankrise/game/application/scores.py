@@ -12,7 +12,7 @@ from rankrise.game.domain.awards import (
     day_awards,
 )
 from rankrise.game.domain.levels import Level, level_at, penalty_xp
-from rankrise.game.domain.ranks import Rank
+from rankrise.game.domain.ranks import RANKS, Rank
 from rankrise.game.domain.streaks import streak
 
 DAY = timedelta(days=1)
@@ -133,6 +133,10 @@ class Scores:
             penalty_clear_xp=await self._penalty_clear_xp(user_id, today),
         )
 
+    async def rank_index(self, user_id: int, day: date) -> int:
+        """The rank that counts on a day, from 0 for the lowest."""
+        return RANKS.index(await self._rank_for(user_id, day))
+
     async def is_cleared(self, user_id: int, day: date) -> bool:
         return day in await self._repository.cleared_days(user_id)
 
@@ -145,10 +149,10 @@ class Scores:
         await self._repository.take_xp(user_id, day, penalty_xp(total_xp))
 
     async def _rank_for(self, user_id: int, day: date) -> Rank:
-        """The rank whose bonus counts on a day: the one the player started it with.
+        """The rank that counts on a day: the one the player started it with.
 
         A day's XP is calculated anew with every tap, so a promotion during the day must not
-        change what was already earned.
+        change what was already earned, or the targets of a quest already begun.
         """
         return level_at(await self._repository.total_xp(user_id, through=day - DAY)).rank
 

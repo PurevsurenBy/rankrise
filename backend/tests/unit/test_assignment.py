@@ -52,5 +52,8 @@ async def test_too_many_exclusions_are_refused() -> None:
         async def save(self, user_id: int, task_keys: object) -> None:
             raise NotImplementedError
 
+        async def rank_index(self, user_id: int, day: date) -> int:
+            raise NotImplementedError
+
     with pytest.raises(ValueError, match="at most 4"):
-        await AssignedTasks(Unused()).exclude(1, CATALOG[:5])
+        await AssignedTasks(Unused(), Unused()).exclude(1, CATALOG[:5])

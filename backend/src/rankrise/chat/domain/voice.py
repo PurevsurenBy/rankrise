@@ -222,7 +222,8 @@ def level_reached(level: int) -> str:
 
 
 def rank_reached(rank: str, bonus: int) -> str:
-    return f"{_bold(f'Rank {rank} reached.')} You earn {_bold(f'{bonus}%')} more XP from tomorrow."
+    reached = _bold(f"Rank {rank} reached.")
+    return f"{reached} From tomorrow: {_bold(f'{bonus}%')} more XP and higher targets."
 
 
 def rank_lines(rank: str, bonus: int, following: tuple[str, int] | None) -> list[str]:

@@ -13,7 +13,7 @@ Rankrise is an invite-only chat bot that turns daily habits into an RPG.
 - Completing tasks earns **XP**, which raises the player's **level**. Tasks also
   raise **stats**.
 - Levels promote the player through the ranks **E, D, C, B, A, S**. A higher rank
-  earns more XP.
+  earns more XP and raises the targets.
 - Missing a Daily Quest issues a **Penalty Quest** for the next day.
 - **Streaks**, **titles** and **safety rails** (rest shields, sick mode) shape
   long-term behaviour without punishing real life.
@@ -99,7 +99,8 @@ Import rules, enforced by import-linter in CI:
   from it; a test checks this.
 - `task_exclusions` (M2c): the catalog tasks each player cannot do (`user_id`,
   `task_keys`), one row per player. The catalog and the assignment are code, in
-  `quests/domain/`. The assigned tasks are calculated, not stored.
+  `quests/domain/`. The assigned tasks and their targets, which grow with
+  the rank, are calculated, not stored.
 - `task_progress` (M3a): each player's total per task and local day (`user_id`, `day`,
   `task_key`, `done`). A "+5" button carries the total it was shown with and
   the one it leads to, and does nothing once the total has changed, so a double tap
@@ -107,8 +108,8 @@ Import rules, enforced by import-linter in CI:
 - `xp_awards` (M3b): XP and stat points per player, local day and source (a task or the
   full clear). A day's rows are replaced whenever its progress changes, so repeating is
   safe and corrections count. Total XP, level, rank, stats and the streak are
-  calculated from them. A day earns the XP bonus of the rank it started with, so a
-  promotion never changes XP already earned.
+  calculated from them. A day has the XP bonus and the targets of the rank it
+  started with, so a promotion never changes a quest already begun.
 - `rest_days` (M4a): each local day covered by a rest shield or sick mode (`user_id`,
   `day`, `cover`). Sick mode stores its days in advance and ending it removes those left.
 - `penalty_quests` (M4b): the Penalty Quest due on a local day (`user_id`, `day`,

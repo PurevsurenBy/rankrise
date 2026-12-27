@@ -36,6 +36,15 @@ def in_pairs(buttons: Sequence[Button]) -> Rows:
     return in_rows(buttons, 2)
 
 
+def shortened[T](values: Sequence[T]) -> Sequence[T]:
+    """Every value, or every second, third... and the last, if they would need too many rows."""
+    most = (MAX_ROWS - 1) * MAX_PER_ROW
+    step = 1
+    while len(kept := [*values[:-1:step], *values[-1:]]) > most:
+        step += 1
+    return kept
+
+
 def in_pages(rows: Rows) -> tuple[Rows, ...]:
     """Split a long menu. Every page leaves room for a last row to move around with."""
     size = MAX_ROWS - 1
