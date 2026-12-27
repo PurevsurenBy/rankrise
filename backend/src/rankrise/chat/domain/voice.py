@@ -84,12 +84,12 @@ def main_menu(
     return "\n".join(
         [
             HEADER,
-            f"Signal stable. Player: {_bold(name)}.",
+            f"Signal stable. Player: {_bold(name)} · Rank {_bold(rank)}.",
             _quote(
                 [
                     progress,
                     *penalty,
-                    f"Rank {_bold(rank)} · {level}",
+                    level,
                     streak_line(streak, paused=paused),
                 ]
             ),

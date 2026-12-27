@@ -21,7 +21,7 @@ and game history. It does not store message contents beyond what a command needs
 A player can send `/delete` at any time. After a confirmation step:
 
 1. Every row belonging to the player is removed **immediately**: user, identities,
-   quests, penalties, progress, XP, stats, rest and sick days, titles and AI usage.
+   quests, penalties, progress, XP, stats, rest and sick days and AI usage.
 2. A **salted hash** of each of their platform IDs (for example
    `sha256(DELETION_HASH_SALT + "telegram:" + external_id)`) is stored in
    `deletion_tombstones`, with the deletion time. The raw ID is not kept.

@@ -24,9 +24,9 @@ def test_main_menu() -> None:
     )
     assert text == (
         "<b>▣ RANKRISE // SYSTEM</b>\n"
-        "Signal stable. Player: <b>Purev</b>.\n"
+        "Signal stable. Player: <b>Purev</b> · Rank <b>D</b>.\n"
         "<blockquote>Daily Quest: <b>1 of 4</b> complete\n"
-        "Rank <b>D</b> · Level <b>4</b> · 140 of 260 XP\n"
+        "Level <b>4</b> · 140 of 260 XP\n"
         "▰▰▰▰▰▱▱▱▱▱ 53%\n"
         "Streak: <b>3 days</b></blockquote>\n"
         "<i>build 0.1.0</i>"
