@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/PurevsurenBy/rankrise/compare/v0.18.0...v0.19.0) (2026-12-27)
+
+
+### Features
+
+* **quests:** grow targets with the rank ([#48](https://github.com/PurevsurenBy/rankrise/issues/48)) ([1790b33](https://github.com/PurevsurenBy/rankrise/commit/1790b33da048f92f82a963dac002874e701770d3))
+
 ## [0.18.0](https://github.com/PurevsurenBy/rankrise/compare/v0.17.1...v0.18.0) (2026-12-27)
 
 
