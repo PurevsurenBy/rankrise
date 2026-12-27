@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/PurevsurenBy/rankrise/compare/v0.20.0...v0.21.0) (2026-12-27)
+
+
+### Features
+
+* **chat:** show level progress as a bar ([#52](https://github.com/PurevsurenBy/rankrise/issues/52)) ([22ce884](https://github.com/PurevsurenBy/rankrise/commit/22ce884aef12dd33cb11c8539f870831d029ccb2))
+
 ## [0.20.0](https://github.com/PurevsurenBy/rankrise/compare/v0.19.0...v0.20.0) (2026-12-27)
 
 
