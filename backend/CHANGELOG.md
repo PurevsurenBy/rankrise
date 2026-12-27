@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/PurevsurenBy/rankrise/compare/v0.17.1...v0.18.0) (2026-12-27)
+
+
+### Features
+
+* **game:** add ranks with an XP bonus ([#46](https://github.com/PurevsurenBy/rankrise/issues/46)) ([e3f3ebc](https://github.com/PurevsurenBy/rankrise/commit/e3f3ebcd551e1dc962d29acac2f4a19c3aa50195))
+
 ## [0.17.1](https://github.com/PurevsurenBy/rankrise/compare/v0.17.0...v0.17.1) (2026-12-26)
 
 
