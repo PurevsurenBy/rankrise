@@ -16,7 +16,7 @@ Rankrise is an invite-only chat bot that turns daily habits into an RPG.
   earns more XP and raises the targets.
 - Missing a Daily Quest issues a **Penalty Quest** for the next day. Failing that one
   too takes XP, and can cost the player their level and rank.
-- **Streaks**, **titles** and **safety rails** (rest shields, sick mode) shape
+- **Streaks** and **safety rails** (rest shields, sick mode) shape
   long-term behaviour without punishing real life.
 - The bot speaks as **the System**: terse, neutral, slightly ceremonial. All
   wording is original to Rankrise and borrows nothing from any existing series.
@@ -57,7 +57,7 @@ Hard rules:
 | Context | Owns |
 |---|---|
 | `identity` | Users, platform identities, invites, deletion and tombstones |
-| `game` | XP, levels, ranks, stats, streaks, titles |
+| `game` | XP, levels, ranks, stats, streaks |
 | `quests` | Quest catalog, Daily Quests, Penalty Quests, progress, scaling |
 | `ai` | Optional LLM features such as flavour text and quest suggestions (M5) |
 | `chat` | Platform adapters (Telegram, later Discord), the System voice, conversation flows |
@@ -128,7 +128,7 @@ Import rules, enforced by import-linter in CI:
   crash can lose one but never handle it twice. Rows are removed after 7 days.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
-Later milestones add titles and `ai_usage`.
+Later milestones add `ai_usage`.
 
 ### 2.4 Time
 

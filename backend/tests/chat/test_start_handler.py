@@ -943,7 +943,7 @@ async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: Recordin
             assert (await tap(dispatcher, bot, session, "« Back")).text == parent
 
     main = sent_texts(session)[-1][1]
-    assert "Signal stable. Player: Purev.\nDaily Quest: 0 of 4 complete\nRank E · Level 1" in main
+    assert "Signal stable. Player: Purev · Rank E.\nDaily Quest: 0 of 4 complete\nLevel 1" in main
     await walk(screens, main)
     assert len(sent_texts(session)) == 1  # every screen replaced the one before
 
@@ -1128,7 +1128,9 @@ async def test_a_promotion_is_announced_once_and_pays_from_the_next_day(
         return (await tap(dispatcher, bot, session, label)).text or ""
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
-    assert "Rank E · Level 5 · 330 of 340 XP" in sent_texts(session)[-1][1]
+    main = sent_texts(session)[-1][1]
+    assert "Player: Purev · Rank E." in main
+    assert "Level 5 · 330 of 340 XP" in main
     await press("Daily Quest")
     await press("Walk")
     promoted = await press("+10")
