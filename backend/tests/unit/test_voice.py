@@ -88,6 +88,14 @@ def test_the_lowest_and_the_highest_rank() -> None:
     assert voice.rank_lines("S", 125, None) == ["Rank <b>S</b> · 125% more XP"]
 
 
+def test_a_failed_penalty_names_what_it_cost() -> None:
+    failed = "Penalty Quest failed yesterday. <b>150 XP</b> removed."
+    assert voice.penalty_failed(150) == failed
+    assert voice.penalty_failed(150, 4) == f"{failed} You fell to <b>level 4</b>."
+    both = f"{failed} You fell to <b>level 5 and rank E</b>."
+    assert voice.penalty_failed(150, 5, "E") == both
+
+
 def test_values_are_escaped() -> None:
     assert "<b>&lt;3 &amp; co</b>" in voice.welcome_back("<3 & co", BUILD, voice.STATE_LIMITS)
 

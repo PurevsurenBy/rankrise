@@ -7,11 +7,12 @@ from rankrise.game.application.rest import RestRepository
 from rankrise.game.domain.awards import (
     PENALTY_CLEAR_SOURCE,
     PENALTY_CLEAR_XP,
+    PENALTY_FAIL_XP,
     Award,
     TaskResult,
     day_awards,
 )
-from rankrise.game.domain.levels import Level, level_at, penalty_xp
+from rankrise.game.domain.levels import Level, level_at
 from rankrise.game.domain.ranks import RANKS, Rank
 from rankrise.game.domain.streaks import streak
 
@@ -68,6 +69,15 @@ def _reached(before: int, after: int) -> Reached | None:
 
 
 @dataclass(frozen=True, slots=True)
+class Lost:
+    """What a failed Penalty Quest took, and the lower level and rank if it cost them."""
+
+    xp: int
+    level: int | None
+    rank: Rank | None
+
+
+@dataclass(frozen=True, slots=True)
 class Settlement:
     """Where a player stands once a day's awards are up to date."""
 
@@ -77,7 +87,7 @@ class Settlement:
     streak: int
     covered: bool  # today, by a rest shield or sick mode
     paused: bool  # covered and not cleared
-    xp_lost: int  # for a Penalty Quest failed yesterday
+    lost: Lost | None  # for a Penalty Quest failed yesterday
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,8 +98,9 @@ class Profile:
     streak: int
     covered: bool
     paused: bool
-    xp_lost: int
+    lost: Lost | None
     penalty_clear_xp: int  # what clearing today's Penalty Quest earns
+    penalty_fail_xp: int  # and what failing it takes, as far as the player has that much
 
 
 class Scores:
@@ -109,12 +120,12 @@ class Scores:
             streak=length,
             covered=covered,
             paused=paused,
-            xp_lost=await self._repository.xp_taken(user_id, today - DAY),
+            lost=await self._lost(user_id, today - DAY),
         )
 
     async def settle_penalty(self, user_id: int, today: date, *, cleared: bool) -> Reached | None:
         """Make the XP for today's Penalty Quest match its progress."""
-        xp = await self._penalty_clear_xp(user_id, today)
+        xp = (await self._rank_for(user_id, today)).boost(PENALTY_CLEAR_XP)
         awards = [Award(PENALTY_CLEAR_SOURCE, xp)] if cleared else []
         before, after = await self._repository.replace_day(user_id, today, awards, penalty=True)
         return _reached(before, after)
@@ -122,6 +133,7 @@ class Scores:
     async def profile(self, user_id: int, today: date) -> Profile:
         total_xp = await self._repository.total_xp(user_id)
         length, covered, paused = await self._streak(user_id, today)
+        rank = await self._rank_for(user_id, today)
         return Profile(
             level=level_at(total_xp),
             total_xp=total_xp,
@@ -129,8 +141,9 @@ class Scores:
             streak=length,
             covered=covered,
             paused=paused,
-            xp_lost=await self._repository.xp_taken(user_id, today - DAY),
-            penalty_clear_xp=await self._penalty_clear_xp(user_id, today),
+            lost=await self._lost(user_id, today - DAY),
+            penalty_clear_xp=rank.boost(PENALTY_CLEAR_XP),
+            penalty_fail_xp=rank.boost(PENALTY_FAIL_XP),
         )
 
     async def rank_index(self, user_id: int, day: date) -> int:
@@ -143,10 +156,18 @@ class Scores:
     async def is_covered(self, user_id: int, day: date) -> bool:
         return day in await self._rest.covered_days(user_id)
 
+    async def is_active(self, user_id: int, day: date) -> bool:
+        """Whether the day earned any XP."""
+        return await self._repository.xp_earned(user_id, day) > 0
+
     async def take_penalty_xp(self, user_id: int, day: date) -> None:
-        """For a Penalty Quest that was not cleared by the end of this day."""
+        """For a Penalty Quest that was not cleared by the end of this day.
+
+        This can cost the player their level and rank, but never more XP than they have.
+        """
+        xp = (await self._rank_for(user_id, day)).boost(PENALTY_FAIL_XP)
         total_xp = await self._repository.total_xp(user_id, through=day)
-        await self._repository.take_xp(user_id, day, penalty_xp(total_xp))
+        await self._repository.take_xp(user_id, day, min(xp, total_xp))
 
     async def _rank_for(self, user_id: int, day: date) -> Rank:
         """The rank that counts on a day: the one the player started it with.
@@ -156,8 +177,17 @@ class Scores:
         """
         return level_at(await self._repository.total_xp(user_id, through=day - DAY)).rank
 
-    async def _penalty_clear_xp(self, user_id: int, day: date) -> int:
-        return (await self._rank_for(user_id, day)).boost(PENALTY_CLEAR_XP)
+    async def _lost(self, user_id: int, day: date) -> Lost | None:
+        xp = await self._repository.xp_taken(user_id, day)
+        if not xp:
+            return None
+        left = await self._repository.total_xp(user_id, through=day)
+        old, new = level_at(left + xp), level_at(left)
+        return Lost(
+            xp,
+            new.number if new.number != old.number else None,
+            new.rank if new.rank != old.rank else None,
+        )
 
     async def _streak(self, user_id: int, today: date) -> tuple[int, bool, bool]:
         """The streak, and whether today is covered and whether that pauses it."""

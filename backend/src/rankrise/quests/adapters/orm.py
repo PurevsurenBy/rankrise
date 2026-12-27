@@ -56,3 +56,4 @@ class ClosedDaysRow(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     through: Mapped[date] = mapped_column(Date)
+    missed_in_a_row: Mapped[int] = mapped_column(server_default="0")

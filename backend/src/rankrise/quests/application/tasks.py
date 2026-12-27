@@ -18,7 +18,10 @@ class Ranks(Protocol):
     """What the game context knows about a player's rank."""
 
     async def rank_index(self, user_id: int, day: date) -> int:
-        """The rank that counts on a day, from 0 for the lowest. It never changes during one."""
+        """The rank that counts on a day, from 0 for the lowest.
+
+        It stays the same from the moment the day before is closed.
+        """
         ...
 
 

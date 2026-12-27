@@ -14,7 +14,8 @@ Rankrise is an invite-only chat bot that turns daily habits into an RPG.
   raise **stats**.
 - Levels promote the player through the ranks **E, D, C, B, A, S**. A higher rank
   earns more XP and raises the targets.
-- Missing a Daily Quest issues a **Penalty Quest** for the next day.
+- Missing a Daily Quest issues a **Penalty Quest** for the next day. Failing that one
+  too takes XP, and can cost the player their level and rank.
 - **Streaks**, **titles** and **safety rails** (rest shields, sick mode) shape
   long-term behaviour without punishing real life.
 - The bot speaks as **the System**: terse, neutral, slightly ceremonial. All
@@ -117,7 +118,8 @@ Import rules, enforced by import-linter in CI:
 - `closed_days` (M4b): the last local day (`through`) the end-of-day job closed for each
   player. The job runs a minute after every quarter of an hour, because every timezone's
   midnight falls on one. Every step can be repeated, and after downtime it closes the
-  days it missed.
+  days it missed. `missed_in_a_row` counts the last days without any progress: a player
+  who is away gets no more Penalty Quests until they record something again.
 - `sent_reminders` (M4b): the local days on which a player was told in the morning that a
   Penalty Quest is due (`user_id`, `day`). The worker sends these messages itself; only
   the bot process polls.

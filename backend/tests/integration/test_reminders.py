@@ -122,7 +122,7 @@ async def test_the_message_names_the_xp_lost_yesterday(
     await bootstrap.send_reminders(with_token)
     [message] = session.requests
     assert isinstance(message, SendMessage)
-    assert "Penalty Quest failed yesterday. 7 XP removed." in visible(message.text)
+    assert "Penalty Quest failed yesterday. 15 XP removed." in visible(message.text)
 
 
 async def test_nothing_is_sent_without_a_reason(

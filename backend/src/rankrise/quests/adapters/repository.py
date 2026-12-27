@@ -11,7 +11,7 @@ from rankrise.quests.adapters.orm import (
     TaskExclusionsRow,
     TaskProgressRow,
 )
-from rankrise.quests.domain.penalty import Penalty
+from rankrise.quests.domain.penalty import ClosedDays, Penalty
 
 
 class SqlExclusionRepository:
@@ -96,18 +96,16 @@ class SqlPenaltyRepository:
                 .values(task_key=penalty.task_key, target=penalty.target, done=penalty.done)
             )
 
-    async def closed_through(self, user_id: int) -> date | None:
+    async def closed(self, user_id: int) -> ClosedDays | None:
         async with self._session_factory() as session:
-            return await session.scalar(
-                select(ClosedDaysRow.through).where(ClosedDaysRow.user_id == user_id)
-            )
+            row = await session.get(ClosedDaysRow, user_id)
+            return None if row is None else ClosedDays(row.through, row.missed_in_a_row)
 
-    async def close(self, user_id: int, day: date) -> None:
+    async def close(self, user_id: int, closed: ClosedDays) -> None:
+        values = {"through": closed.through, "missed_in_a_row": closed.missed_in_a_row}
         async with self._session_factory() as session, session.begin():
             await session.execute(
                 insert(ClosedDaysRow)
-                .values(user_id=user_id, through=day)
-                .on_conflict_do_update(
-                    index_elements=[ClosedDaysRow.user_id], set_={"through": day}
-                )
+                .values(user_id=user_id, **values)
+                .on_conflict_do_update(index_elements=[ClosedDaysRow.user_id], set_=values)
             )

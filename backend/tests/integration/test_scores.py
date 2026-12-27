@@ -96,12 +96,14 @@ async def test_a_new_rank_earns_more_from_the_next_day(engine: AsyncEngine) -> N
     # The rest of the day keeps earning what its first task did.
     again = await scores.settle(user.id, TODAY, DONE)
     assert (again.xp_today, again.reached, again.level.rank.name) == (90, None, "D")
-    assert (await scores.profile(user.id, TODAY)).penalty_clear_xp == 15
+    profile = await scores.profile(user.id, TODAY)
+    assert (profile.penalty_clear_xp, profile.penalty_fail_xp) == (15, 150)
     # A corrected mistake takes a promotion of the same day back.
     assert (await scores.settle(user.id, TODAY, HALF)).level.rank.name == "E"
     await scores.settle(user.id, TODAY, DONE)
 
     assert (await scores.settle(user.id, tomorrow, DONE)).xp_today == 3 * 37
-    assert (await scores.profile(user.id, tomorrow)).penalty_clear_xp == 18
+    profile = await scores.profile(user.id, tomorrow)
+    assert (profile.penalty_clear_xp, profile.penalty_fail_xp) == (18, 187)
     await scores.settle_penalty(user.id, tomorrow, cleared=True)
     assert (await scores.profile(user.id, tomorrow)).total_xp == 900 + 90 + 3 * 37 + 18

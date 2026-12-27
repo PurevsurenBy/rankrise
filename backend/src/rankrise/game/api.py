@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.game.adapters.repository import SqlAwardRepository, SqlRestRepository
 from rankrise.game.application.rest import Rest
-from rankrise.game.application.scores import Profile, Reached, Scores, Settlement
+from rankrise.game.application.scores import Lost, Profile, Reached, Scores, Settlement
 from rankrise.game.domain.awards import TaskResult
 from rankrise.game.domain.levels import Level
 from rankrise.game.domain.ranks import Rank, rank_after
@@ -14,6 +14,7 @@ __all__ = [
     "SHIELDS_PER_WEEK",
     "Cover",
     "Level",
+    "Lost",
     "Profile",
     "Rank",
     "Reached",
