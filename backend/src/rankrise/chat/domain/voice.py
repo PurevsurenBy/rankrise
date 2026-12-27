@@ -12,6 +12,7 @@ from html import escape
 # Telegram has no coloured text or quotes, so a coloured mark sets a Penalty Quest apart.
 DUE = "🟥"
 CLEARED = "🟩"
+BAR_LENGTH = 10  # fits on one line of a narrow phone
 
 
 def _header(title: str, mark: str = "▣") -> str:
@@ -213,8 +214,18 @@ def state_limits(excluded: Sequence[str], allowed: int, *, full: bool = False) -
     return "\n".join(lines)
 
 
-def level_line(level: int, xp: int, xp_to_next: int) -> str:
-    return f"Level {_bold(level)} · {xp} of {xp_to_next} XP"
+def progress_bar(done: int, whole: int) -> str:
+    """Rounded down, so that it looks full only when it is."""
+    filled = BAR_LENGTH * done // whole
+    return f"{'▰' * filled}{'▱' * (BAR_LENGTH - filled)} {100 * done // whole}%"
+
+
+def level_line(level: int, xp: int, xp_to_next: int, xp_today: int | None = None) -> str:
+    """The level, with a bar below it that fills up towards the next one."""
+    line = f"Level {_bold(level)} · {xp} of {xp_to_next} XP"
+    if xp_today is not None:
+        line += f" · {xp_today} today"
+    return f"{line}\n{progress_bar(xp, xp_to_next)}"
 
 
 def level_reached(level: int) -> str:
@@ -245,7 +256,6 @@ def daily_quest(
     *,
     physical: bool,
     level: str,
-    xp_today: int,
     streak: int,
     paused: bool,
     penalty: Sequence[str] = (),
@@ -263,8 +273,7 @@ def daily_quest(
     else:
         status = "Daily Quest assigned."
     checklist = (f"{'✓' if done else '▢'} {escape(summary)}" for summary, done in tasks)
-    lines = [DAILY_QUEST, *notices, status, _quote(checklist), *penalty]
-    lines.append(f"{level} · {xp_today} today")
+    lines = [DAILY_QUEST, *notices, status, _quote(checklist), *penalty, level]
     if streak or paused:
         lines.append(streak_line(streak, paused=paused))
     hints = ["New tasks every Monday. Cannot do one? Open Settings, then Limits."]

@@ -636,7 +636,8 @@ async def test_recording_progress_until_the_quest_is_cleared(
     assert "Select a task" not in (shown.text or "")
     assert len(today) == 4
     # Four tasks and the clear bonus: 150 XP, of which level 1 took 50.
-    assert "Level 2 · 100 of 110 XP · 150 today\nStreak: 1 day\n" in (shown.text or "")
+    level = "Level 2 · 100 of 110 XP · 150 today\n▰▰▰▰▰▰▰▰▰▱ 90%"
+    assert f"{level}\nStreak: 1 day\n" in (shown.text or "")
 
     # After midnight, a button in the old message records nothing and shows the new quest.
     clock.advance(timedelta(days=1))
@@ -679,10 +680,8 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
     assert "reached" not in await press("+5")  # said once
     await press("« Back")
     status = await press("Status")
-    assert (
-        "Player: Purev\nRank E\nNext: rank D at level 6\nLevel 2 · 10 of 110 XP\nTotal: 60 XP"
-        in status
-    )
+    assert "Player: Purev\nRank E\nNext: rank D at level 6\nLevel 2 · 10 of 110 XP\n" in status
+    assert "▱▱▱▱▱▱▱▱▱▱ 9%\nTotal: 60 XP" in status
     assert "Vitality: 1" in status
     assert f"{other.stat.capitalize()}: 1" in status
 
