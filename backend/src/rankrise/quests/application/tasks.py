@@ -14,11 +14,20 @@ class ExclusionRepository(Protocol):
     async def save(self, user_id: int, task_keys: Sequence[str]) -> None: ...
 
 
+class Ranks(Protocol):
+    """What the game context knows about a player's rank."""
+
+    async def rank_index(self, user_id: int, day: date) -> int:
+        """The rank that counts on a day, from 0 for the lowest. It never changes during one."""
+        ...
+
+
 class AssignedTasks:
     """The four tasks the System gives a player each week, and what they cannot do."""
 
-    def __init__(self, repository: ExclusionRepository) -> None:
+    def __init__(self, repository: ExclusionRepository, ranks: Ranks) -> None:
         self._repository = repository
+        self._ranks = ranks
 
     async def exclusions(self, user_id: int) -> tuple[Task, ...] | None:
         """In catalog order, or None if the player has not been asked yet."""
@@ -33,6 +42,12 @@ class AssignedTasks:
         await self._repository.save(user_id, keys)
 
     async def on(self, user_id: int, day: date) -> tuple[Task, ...] | None:
-        """The tasks for the player's local day, or None if they have not been asked yet."""
+        """The tasks for the player's local day, or None if they have not been asked yet.
+
+        Their targets grow with the player's rank.
+        """
         excluded = await self.exclusions(user_id)
-        return None if excluded is None else assign_tasks(user_id, day, excluded)
+        if excluded is None:
+            return None
+        rank = await self._ranks.rank_index(user_id, day)
+        return tuple(task.at_rank(rank) for task in assign_tasks(user_id, day, excluded))

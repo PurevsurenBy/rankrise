@@ -26,7 +26,10 @@ class Penalty:
 
 
 def pick_penalty(assigned: Collection[Task], excluded: Collection[Task]) -> Penalty:
-    """The easiest of the player's tasks, or of all they can do if none of theirs fits."""
+    """The easiest of the player's tasks, or of all they can do if none of theirs fits.
+
+    One that is not theirs keeps its lowest target: they may not be used to it.
+    """
     fitting = [task for task in assigned if task.key in PENALTY_ORDER] or [
         task for task in CATALOG if task.key in PENALTY_ORDER and task not in excluded
     ]

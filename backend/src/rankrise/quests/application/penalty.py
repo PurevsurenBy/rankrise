@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from typing import Protocol
 
-from rankrise.quests.application.tasks import AssignedTasks
+from rankrise.quests.application.tasks import AssignedTasks, Ranks
 from rankrise.quests.domain.penalty import Penalty, pick_penalty
 from rankrise.quests.domain.progress import TaskProgress
 
@@ -26,7 +26,7 @@ class PenaltyRepository(Protocol):
     async def close(self, user_id: int, day: date) -> None: ...
 
 
-class DayRecords(Protocol):
+class DayRecords(Ranks, Protocol):
     """What the game context knows about a player's days."""
 
     async def is_cleared(self, user_id: int, day: date) -> bool: ...
