@@ -18,13 +18,13 @@ def test_welcome_new() -> None:
 def test_main_menu() -> None:
     level = voice.level_line(4, 140, 260)
     text = voice.main_menu(
-        "Purev", complete=1, tasks=4, level=level, streak=3, paused=False, build=BUILD
+        "Purev", complete=1, tasks=4, rank="D", level=level, streak=3, paused=False, build=BUILD
     )
     assert text == (
         "<b>▣ RANKRISE // SYSTEM</b>\n"
         "Signal stable. Player: <b>Purev</b>.\n"
         "<blockquote>Daily Quest: <b>1 of 4</b> complete\n"
-        "Level <b>4</b> · 140 of 260 XP\n"
+        "Rank <b>D</b> · Level <b>4</b> · 140 of 260 XP\n"
         "Streak: <b>3 days</b></blockquote>\n"
         "<i>build 0.1.0</i>"
     )
@@ -65,18 +65,27 @@ def test_daily_quest() -> None:
 
 def test_status() -> None:
     stats = [("Strength", 0), ("Vitality", 4)]
+    rank = voice.rank_lines("D", 25, ("C", 15))
     assert voice.status(
-        "Purev", voice.level_line(4, 140, 260), 490, stats, streak=3, paused=False
+        "Purev", rank, voice.level_line(4, 140, 260), 490, stats, streak=3, paused=False
     ) == (
         "<b>▣ RANKRISE // STATUS</b>\n"
         "Player: <b>Purev</b>\n"
-        "<blockquote>Level <b>4</b> · 140 of 260 XP\n"
+        "<blockquote>Rank <b>D</b> · 25% more XP\n"
+        "Next: rank <b>C</b> at level 15\n"
+        "Level <b>4</b> · 140 of 260 XP\n"
         "Total: <b>490 XP</b>\n"
         "Streak: <b>3 days</b></blockquote>\n"
         "<b>Stats</b>\n"
         "<blockquote>Strength: <b>0</b>\n"
         "Vitality: <b>4</b></blockquote>"
     )
+
+
+def test_the_lowest_and_the_highest_rank() -> None:
+    lowest = ["Rank <b>E</b>", "Next: rank <b>D</b> at level 6"]
+    assert voice.rank_lines("E", 0, ("D", 6)) == lowest
+    assert voice.rank_lines("S", 125, None) == ["Rank <b>S</b> · 125% more XP"]
 
 
 def test_values_are_escaped() -> None:

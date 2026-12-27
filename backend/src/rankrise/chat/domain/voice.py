@@ -71,6 +71,7 @@ def main_menu(
     *,
     complete: int,
     tasks: int,
+    rank: str,
     level: str,
     streak: int,
     paused: bool,
@@ -83,7 +84,14 @@ def main_menu(
         [
             HEADER,
             f"Signal stable. Player: {_bold(name)}.",
-            _quote([progress, *penalty, level, streak_line(streak, paused=paused)]),
+            _quote(
+                [
+                    progress,
+                    *penalty,
+                    f"Rank {_bold(rank)} · {level}",
+                    streak_line(streak, paused=paused),
+                ]
+            ),
             build.line(),
         ]
     )
@@ -213,6 +221,19 @@ def level_reached(level: int) -> str:
     return _bold(f"Level {level} reached.")
 
 
+def rank_reached(rank: str, bonus: int) -> str:
+    return f"{_bold(f'Rank {rank} reached.')} You earn {_bold(f'{bonus}%')} more XP from tomorrow."
+
+
+def rank_lines(rank: str, bonus: int, following: tuple[str, int] | None) -> list[str]:
+    """The rank with its XP bonus, and the next rank with the level that brings it."""
+    line = f"Rank {_bold(rank)}"
+    lines = [f"{line} · {bonus}% more XP" if bonus else line]
+    if following is not None:
+        lines.append(f"Next: rank {_bold(following[0])} at level {following[1]}")
+    return lines
+
+
 def streak_line(days: int, *, paused: bool) -> str:
     line = f"Streak: {_bold(f'{days} {"day" if days == 1 else "days"}')}"
     return f"{line} · paused" if paused else line
@@ -314,6 +335,7 @@ def no_penalty() -> str:
 
 def status(
     name: str,
+    rank: Sequence[str],
     level: str,
     total_xp: int,
     stats: Sequence[tuple[str, int]],
@@ -321,12 +343,14 @@ def status(
     streak: int,
     paused: bool,
 ) -> str:
+    """`rank` and `level` are finished lines from this module."""
     return "\n".join(
         [
             _header("STATUS"),
             f"Player: {_bold(name)}",
             _quote(
                 [
+                    *rank,
                     level,
                     f"Total: {_bold(f'{total_xp} XP')}",
                     streak_line(streak, paused=paused),

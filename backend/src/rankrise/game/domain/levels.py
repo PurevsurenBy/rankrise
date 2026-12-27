@@ -3,6 +3,8 @@
 import math
 from dataclasses import dataclass
 
+from rankrise.game.domain.ranks import Rank, rank_at
+
 
 def xp_to_next(level: int) -> int:
     """XP between a level and the one after it, rounded to the nearest 10."""
@@ -14,6 +16,10 @@ class Level:
     number: int
     xp: int  # earned within this level
     xp_to_next: int  # what the whole level takes
+
+    @property
+    def rank(self) -> Rank:
+        return rank_at(self.number)
 
 
 def level_at(total_xp: int) -> Level:

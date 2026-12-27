@@ -10,12 +10,13 @@ from rankrise.chat.application.quest import (
     add_buttons,
     fix_buttons,
     local_day,
+    reached_notices,
 )
 from rankrise.chat.application.region import ask_region
 from rankrise.chat.application.status import ProfilePort
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Reply
-from rankrise.game.api import PENALTY_CLEAR_XP, Level
+from rankrise.game.api import Reached
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
 from rankrise.quests.api import TaskProgress
@@ -30,7 +31,9 @@ class RecordPenaltyPort(PenaltyPort, Protocol):
 
 
 class PenaltyScoresPort(ProfilePort, Protocol):
-    async def settle_penalty(self, user_id: int, today: date, *, cleared: bool) -> Level | None: ...
+    async def settle_penalty(
+        self, user_id: int, today: date, *, cleared: bool
+    ) -> Reached | None: ...
 
 
 class PenaltyMenu:
@@ -57,14 +60,16 @@ class PenaltyMenu:
             return ask_region()
         today = local_day(player, self._clock)
         item = await self._penalties.on(player.user_id, today)
+        profile = await self._scores.profile(player.user_id, today)
         # Rest lifts a penalty that is due the same day.
-        if item is None or (await self._scores.profile(player.user_id, today)).covered:
+        if item is None or profile.covered:
             return Reply(voice.no_penalty(), ((back(QUEST),),))
+        xp = profile.penalty_clear_xp
         if action == PENALTY:
-            return await self._settled(player, item, today)
+            return await self._settled(player, item, today, xp)
         day, _, choice = action.removeprefix(PREFIX).partition(":")
         if day != str(today):
-            return self._show(item, today, [voice.DAY_OVER])
+            return self._show(item, today, xp, [voice.DAY_OVER])
         if choice == FIX:
             text = voice.fix_total(item.summary, title=voice.PENALTY_QUEST)
             return Reply(text, fix_buttons(item, f"{PREFIX}{today}"))
@@ -75,20 +80,20 @@ class PenaltyMenu:
             and await self._penalties.record(player.user_id, today, int(total))
         ):
             item = TaskProgress(item.task, int(total))
-        return await self._settled(player, item, today)
+        return await self._settled(player, item, today, xp)
 
-    async def _settled(self, player: Player, item: TaskProgress, today: date) -> Reply:
+    async def _settled(self, player: Player, item: TaskProgress, today: date, xp: int) -> Reply:
         # Also when nothing was recorded: it repairs XP that a crash left behind.
-        level = await self._scores.settle_penalty(player.user_id, today, cleared=item.complete)
-        return self._show(item, today, [voice.level_reached(level.number)] if level else [])
+        reached = await self._scores.settle_penalty(player.user_id, today, cleared=item.complete)
+        return self._show(item, today, xp, reached_notices(reached))
 
     @staticmethod
-    def _show(item: TaskProgress, today: date, notices: Sequence[str] = ()) -> Reply:
+    def _show(item: TaskProgress, today: date, xp: int, notices: Sequence[str] = ()) -> Reply:
         text = voice.penalty_quest(
             item.summary,
             complete=item.complete,
             physical=item.task.physical,
-            xp=PENALTY_CLEAR_XP,
+            xp=xp,
             notices=notices,
         )
         return Reply(text, add_buttons(item, f"{PREFIX}{today}"))

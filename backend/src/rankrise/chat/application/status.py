@@ -6,7 +6,7 @@ from rankrise.chat.application.quest import FindPlayerPort, level_line, local_da
 from rankrise.chat.application.region import ask_region
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Reply
-from rankrise.game.api import Profile
+from rankrise.game.api import Profile, rank_after
 from rankrise.identity.api import PlatformAccount
 from rankrise.platform.clock import Clock
 from rankrise.quests.api import Stat
@@ -17,7 +17,7 @@ class ProfilePort(Protocol):
 
 
 class StatusMenu:
-    """/status on any platform: level, XP, streak and stats."""
+    """/status on any platform: rank, level, XP, streak and stats."""
 
     def __init__(self, players: FindPlayerPort, scores: ProfilePort, clock: Clock) -> None:
         self._players = players
@@ -33,8 +33,15 @@ class StatusMenu:
             return ask_region()
         profile = await self._scores.profile(player.user_id, local_day(player, self._clock))
         stats = [(stat.value.capitalize(), profile.stats.get(stat, 0)) for stat in Stat]
+        rank = profile.level.rank
+        following = rank_after(rank)
         text = voice.status(
             player.display_name,
+            voice.rank_lines(
+                rank.name,
+                rank.bonus,
+                None if following is None else (following.name, following.from_level),
+            ),
             level_line(profile.level),
             profile.total_xp,
             stats,

@@ -3,6 +3,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from rankrise.game.domain.ranks import Rank
+
 TASK_XP = 30
 CLEAR_XP = 30
 CLEAR_SOURCE = "clear"
@@ -33,17 +35,17 @@ class Award:
     stat: str | None = None  # the stat that gains a point
 
 
-def day_awards(results: Sequence[TaskResult]) -> tuple[Award, ...]:
+def day_awards(results: Sequence[TaskResult], rank: Rank) -> tuple[Award, ...]:
     """XP in proportion to progress; stat points and the clear bonus only for complete tasks."""
     awards = [
         Award(
             result.key,
-            TASK_XP * min(result.done, result.full) // result.full,
+            rank.boost(TASK_XP, min(result.done, result.full), result.full),
             result.stat if result.complete else None,
         )
         for result in results
         if result.done > 0
     ]
     if results and all(result.complete for result in results):
-        awards.append(Award(CLEAR_SOURCE, CLEAR_XP, CLEAR_STAT))
+        awards.append(Award(CLEAR_SOURCE, rank.boost(CLEAR_XP), CLEAR_STAT))
     return tuple(awards)
