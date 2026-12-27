@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/PurevsurenBy/rankrise/compare/v0.19.0...v0.20.0) (2026-12-27)
+
+
+### Features
+
+* **game:** lose levels and ranks by failing penalties ([#50](https://github.com/PurevsurenBy/rankrise/issues/50)) ([b38bacb](https://github.com/PurevsurenBy/rankrise/commit/b38bacb9df7df5c74188f1de1ec53db383f615b7))
+
 ## [0.19.0](https://github.com/PurevsurenBy/rankrise/compare/v0.18.0...v0.19.0) (2026-12-27)
 
 
