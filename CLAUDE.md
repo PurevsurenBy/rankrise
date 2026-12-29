@@ -34,7 +34,7 @@ Configuration comes from environment variables (`backend/.env` locally; see
 
 ## Module and import rules
 
-- Five bounded contexts, `identity`, `game`, `quests`, `ai` and `chat`, plus
+- Four bounded contexts, `identity`, `game`, `quests` and `chat`, plus
   `platform`, all under `backend/src/rankrise/`. Create a context when its first
   feature needs it; today `identity`, `game`, `quests`, `chat` and
   `platform` exist.
@@ -66,7 +66,7 @@ change pass; fix the dependency instead.
 
 - Conventional Commits: `type(scope): summary`, e.g. `feat(game): award clear bonus`.
   Types: feat, fix, docs, refactor, test, build, ci, chore, perf. Scope is a
-  context or area (`identity`, `game`, `quests`, `ai`, `chat`, `platform`,
+  context or area (`identity`, `game`, `quests`, `chat`, `platform`,
   `ci`, `docs`).
 - PR titles follow the same format; CI enforces it, and release-please builds the
   changelog from them.
