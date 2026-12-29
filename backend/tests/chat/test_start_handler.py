@@ -47,7 +47,7 @@ from rankrise.identity.api import (
     RegistrationResult,
 )
 from rankrise.platform.clock import FakeClock
-from rankrise.quests.api import CATALOG, Task, TaskProgress
+from rankrise.quests.api import ACTIVE_TASKS, CATALOG, Task, TaskProgress
 from rankrise.quests.application.penalty import PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
@@ -133,6 +133,19 @@ class FakeExclusions:
 
     async def save(self, user_id: int, task_keys: Sequence[str]) -> None:
         self.keys[user_id] = task_keys
+
+
+class FakeWeeks:
+    def __init__(self) -> None:
+        self.targets: dict[tuple[int, date], Mapping[str, int | None]] = {}
+
+    async def load(self, user_id: int, monday: date) -> Mapping[str, int | None] | None:
+        return self.targets.get((user_id, monday))
+
+    async def begin(
+        self, user_id: int, monday: date, targets: Mapping[str, int | None]
+    ) -> Mapping[str, int | None]:
+        return self.targets.setdefault((user_id, monday), targets)
 
 
 class FakeProgress:
@@ -266,7 +279,7 @@ class FakeDelete:
 
 def assigned_to(exclusions: FakeExclusions) -> AssignedTasks:
     """The tasks of players without any XP."""
-    return AssignedTasks(exclusions, Scores(FakeAwards(), FakeRestDays()))
+    return AssignedTasks(exclusions, FakeWeeks(), Scores(FakeAwards(), FakeRestDays()))
 
 
 def make_dispatcher(
@@ -285,7 +298,7 @@ def make_dispatcher(
     clock = clock or FakeClock(NOW)
     awards, rest_days = awards or FakeAwards(), rest_days or FakeRestDays()
     scores = Scores(awards, rest_days)
-    tasks = AssignedTasks(exclusions or FakeExclusions(), scores)
+    tasks = AssignedTasks(exclusions or FakeExclusions(), FakeWeeks(), scores)
     penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
     log = QuestLog(tasks, progress or FakeProgress())
     quest = QuestMenu(settings, tasks, log, scores, penalty_quests, clock)
@@ -990,7 +1003,7 @@ async def test_every_city_and_task_is_on_some_page(bot: Bot, session: RecordingS
     await tap(dispatcher, bot, session, "Europe")
     first = buttons(await tap(dispatcher, bot, session, "Berlin · 13:05"))
     second = buttons(await tap(dispatcher, bot, session, "More ›"))
-    assert {f"▢ {task.name}" for task in CATALOG} <= first.keys() | second.keys()
+    assert {f"▢ {task.name}" for task in ACTIVE_TASKS} <= first.keys() | second.keys()
     assert buttons(await tap(dispatcher, bot, session, "More ›")).keys() == first.keys()
 
 

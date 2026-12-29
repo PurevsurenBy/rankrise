@@ -1,7 +1,7 @@
 from datetime import date
 
 from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, String
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rankrise.platform.db import Base
@@ -17,6 +17,18 @@ class TaskExclusionsRow(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     task_keys: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
+
+
+class WeeklyTasksRow(Base):
+    """The tasks a player's week can be made of, with their base targets, as it began."""
+
+    __tablename__ = "weekly_tasks"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    monday: Mapped[date] = mapped_column(Date, primary_key=True)
+    targets: Mapped[dict[str, int | None]] = mapped_column(JSONB)
 
 
 class TaskProgressRow(Base):

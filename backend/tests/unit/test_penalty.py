@@ -1,6 +1,6 @@
 from rankrise.quests.domain.assignment import MAX_EXCLUSIONS
-from rankrise.quests.domain.catalog import CATALOG
-from rankrise.quests.domain.penalty import PENALTY_ORDER, Penalty, pick_penalty
+from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG
+from rankrise.quests.domain.penalty import Penalty, pick_penalty
 
 TASKS = {task.key: task for task in CATALOG}
 
@@ -12,8 +12,7 @@ def test_the_easiest_assigned_task_is_picked() -> None:
 
 
 def test_there_is_always_a_task_to_pick() -> None:
-    assert {TASKS[key].target is not None for key in PENALTY_ORDER} == {True}
-    assert len(PENALTY_ORDER) > MAX_EXCLUSIONS
+    assert len([task for task in ACTIVE_TASKS if task.penalty is not None]) > MAX_EXCLUSIONS
     # None of these makes sense twice a day, so the penalty comes from what is not excluded.
     assigned = [TASKS[key] for key in ("water", "sleep_on_time", "no_phone_first_hour", "journal")]
     excluded = [TASKS[key] for key in ("push_ups", "squats", "walk", "reading")]

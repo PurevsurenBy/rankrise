@@ -27,7 +27,7 @@ from rankrise.chat.domain.reply import (
 from rankrise.game.api import Level, Lost, Reached, Settlement, TaskResult
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
-from rankrise.quests.api import CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
+from rankrise.quests.api import ACTIVE_TASKS, CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
 
 LIMIT_PREFIX = "limit:"
 # limit:toggle:<page>:<marks> shows a page with these marks, for a tap on a task and for
@@ -70,16 +70,17 @@ class ScoresPort(Protocol):
     ) -> Settlement: ...
 
 
-# The unsaved marks travel inside the buttons, as one bit per catalog task. So the bot
+# The unsaved marks travel inside the buttons, as one bit per task id. So the bot
 # keeps no state between taps, and a restart does not lose a half-made choice.
 def _encode(tasks: Collection[Task]) -> int:
-    return sum(1 << index for index, task in enumerate(CATALOG) if task in tasks)
+    return sum(1 << task.id for task in tasks)
 
 
 def _decode(text: str) -> tuple[Task, ...] | None:
-    if not text.isdecimal() or int(text) >= 1 << len(CATALOG):
+    if not text.isdecimal() or int(text) & ~_encode(CATALOG):
         return None
-    return tuple(task for index, task in enumerate(CATALOG) if int(text) >> index & 1)
+    # A button sent before a task was retired may still carry its mark.
+    return tuple(task for task in ACTIVE_TASKS if int(text) >> task.id & 1)
 
 
 def _task_rows(buttons: Sequence[Button]) -> Rows:
@@ -105,7 +106,7 @@ def limit_buttons(excluded: Collection[Task] = (), parent: str = TIMEZONE, page:
             return Button(f"▢ {task.name}", f"{FULL}{page}:{marks}")
         return Button(f"▢ {task.name}", f"{TOGGLE}{page}:{_encode({*excluded, task})}")
 
-    pages = in_pages(_task_rows([toggle(task) for task in CATALOG]))
+    pages = in_pages(_task_rows([toggle(task) for task in ACTIVE_TASKS]))
     # After the last page comes the first, so one button reaches them all.
     more = Button("More ›", f"{TOGGLE}{(page + 1) % len(pages)}:{marks}")
     return (*pages[page % len(pages)], (back(parent), Button("Confirm", f"{SAVE}{marks}"), more))

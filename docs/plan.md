@@ -99,9 +99,11 @@ Import rules, enforced by import-linter in CI:
   `/delete` removes the `users` row, so every table with player data must cascade
   from it; a test checks this.
 - `task_exclusions` (M2c): the catalog tasks each player cannot do (`user_id`,
-  `task_keys`), one row per player. The catalog and the assignment are code, in
-  `quests/domain/`. The assigned tasks and their targets, which grow with
-  the rank, are calculated, not stored.
+  `task_keys`), one row per player. The catalog is a file, `quests/tasks.toml`.
+- `weekly_tasks` (M5a): the tasks a player's week can be made of, with their base targets
+  (`user_id`, `monday`, `targets`), copied from the catalog when the week is first needed.
+  So a change of the catalog waits for the next week. The four assigned tasks and their
+  targets, which grow with the rank, are calculated from it.
 - `task_progress` (M3a): each player's total per task and local day (`user_id`, `day`,
   `task_key`, `done`). A "+5" button carries the total it was shown with and
   the one it leads to, and does nothing once the total has changed, so a double tap
@@ -252,6 +254,12 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   other commands open their screen directly. Rejected commands as the main interface,
   and remembering each player's position: buttons need no typing, and old ones survive
   a restart. Cost: values in buttons already sent must keep their meaning.
+- **Tasks in a TOML file, shipped with the code.** `quests/tasks.toml` explains its
+  fields, is read with the standard library and is checked at startup and by tests.
+  Rejected tasks as code, a file only on the Pi, and a table with an admin screen: the
+  file is easy to edit, and every change is still reviewed, tested and versioned. Cost:
+  changing a task needs a release. Released tasks are retired, never deleted, because
+  history and buttons refer to them.
 - **PostgreSQL 18, SQLAlchemy 2 async, psycopg 3.** Rejected SQLite and asyncpg:
   psycopg 3 is the one driver both SQLAlchemy and Procrastinate use, so there is
   a single driver and connection string. Cost: integration tests need a real
