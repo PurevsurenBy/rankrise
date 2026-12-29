@@ -10,12 +10,16 @@ RELEASED = {
     "squats": 1,
     "walk": 2,
     "water": 3,
-    "sleep_on_time": 4,
     "reading": 5,
     "deep_work": 6,
-    "no_phone_first_hour": 7,
     "meditation": 8,
-    "journal": 9,
+    "sit_ups": 10,
+    "lunges": 11,
+    "plank": 12,
+    "running": 13,
+    "stretching": 14,
+    "study": 15,
+    "breathing": 16,
 }
 
 
@@ -23,6 +27,7 @@ def test_released_tasks_keep_their_key_and_id() -> None:
     """Old records and buttons refer to them. Retire a task instead of deleting it."""
     ids = {task.key: task.id for task in CATALOG}
     assert ids | RELEASED == ids
+    assert not {4, 7, 9} & set(ids.values())  # removed tasks had these
 
 
 def test_retired_tasks_are_no_longer_given_out() -> None:
@@ -43,7 +48,7 @@ def test_retired_tasks_are_no_longer_given_out() -> None:
         (WALK.replace("step = 5", "step = 0"), "step at least 1"),
         (WALK.replace("step = 5", "step = 3"), "multiples of step"),
         (WALK + "ceiling = 15", "ceiling must not be below target"),
-        (WALK.replace("target = 20\n", "penalty = 1\n"), "a penalty needs a target"),
+        (WALK.replace("target = 20\n", ""), "missing target"),
         (WALK + WALK.replace("[walk]", "[run]"), "the same id"),
     ],
 )

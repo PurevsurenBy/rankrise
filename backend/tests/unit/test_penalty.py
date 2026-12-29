@@ -6,17 +6,17 @@ TASKS = {task.key: task for task in CATALOG}
 
 
 def test_the_easiest_assigned_task_is_picked() -> None:
-    assigned = [TASKS[key] for key in ("walk", "reading", "deep_work", "journal")]
+    assigned = [TASKS[key] for key in ("walk", "reading", "deep_work", "water")]
     assert pick_penalty(assigned, ()) == Penalty("reading", 15)
     assert pick_penalty([TASKS["squats"], *assigned], ()) == Penalty("squats", 30)
+    assert pick_penalty([TASKS["plank"], TASKS["push_ups"]], ()) == Penalty("plank", 30)
 
 
 def test_there_is_always_a_task_to_pick() -> None:
     assert len([task for task in ACTIVE_TASKS if task.penalty is not None]) > MAX_EXCLUSIONS
-    # None of these makes sense twice a day, so the penalty comes from what is not excluded.
-    assigned = [TASKS[key] for key in ("water", "sleep_on_time", "no_phone_first_hour", "journal")]
-    excluded = [TASKS[key] for key in ("push_ups", "squats", "walk", "reading")]
-    assert pick_penalty(assigned, excluded) == Penalty("meditation", 5)
+    # Water makes no sense twice a day, so the penalty comes from what is not excluded.
+    excluded = [task for task in ACTIVE_TASKS if task.physical]
+    assert pick_penalty([TASKS["water"]], excluded) == Penalty("breathing", 5)
 
 
 def test_a_penalty_keeps_its_own_target() -> None:

@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, Task
 
 DAILY_TASK_COUNT = 4
-MAX_EXCLUSIONS = 4
+MAX_EXCLUSIONS = 8  # room for every physical task, e.g. for an injured player
 
 
 def week_start(day: date) -> date:
@@ -16,13 +16,13 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def current_targets() -> dict[str, int | None]:
+def current_targets() -> dict[str, int]:
     """What a week that begins now can be made of: the base target per task key."""
     return {task.key: task.target for task in ACTIVE_TASKS}
 
 
 def assign_tasks(
-    user_id: int, day: date, targets: Mapping[str, int | None], excluded: Collection[Task]
+    user_id: int, day: date, targets: Mapping[str, int], excluded: Collection[Task]
 ) -> tuple[Task, ...]:
     """The same four tasks for every day of a week, from Monday to Sunday.
 

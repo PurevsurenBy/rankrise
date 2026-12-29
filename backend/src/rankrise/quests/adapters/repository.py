@@ -41,14 +41,14 @@ class SqlWeekRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
-    async def load(self, user_id: int, monday: date) -> Mapping[str, int | None] | None:
+    async def load(self, user_id: int, monday: date) -> Mapping[str, int] | None:
         async with self._session_factory() as session:
             row = await session.get(WeeklyTasksRow, (user_id, monday))
             return None if row is None else row.targets
 
     async def begin(
-        self, user_id: int, monday: date, targets: Mapping[str, int | None]
-    ) -> Mapping[str, int | None]:
+        self, user_id: int, monday: date, targets: Mapping[str, int]
+    ) -> Mapping[str, int]:
         async with self._session_factory() as session, session.begin():
             # The bot and the worker may both try: the first one counts.
             await session.execute(

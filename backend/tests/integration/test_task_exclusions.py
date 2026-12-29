@@ -55,7 +55,7 @@ async def test_a_change_of_the_catalog_waits_for_the_next_week(engine: AsyncEngi
     monday = date(2026, 12, 21)
 
     # This week began with a shorter list and an easier walk.
-    began_with = {"walk": 10, "water": 6, "journal": None, "reading": 15}
+    began_with = {"walk": 10, "water": 6, "study": 25, "reading": 15}
     assert await weeks.begin(user.id, monday, began_with) == began_with
     assert await weeks.begin(user.id, monday, {"squats": 30}) == began_with
 

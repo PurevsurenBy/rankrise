@@ -46,4 +46,4 @@ def pick_penalty(assigned: Collection[Task], excluded: Collection[Task]) -> Pena
         task for task in ACTIVE_TASKS if task.penalty is not None and task not in excluded
     ]
     easiest = min(fitting, key=lambda task: task.penalty or 0)
-    return Penalty(easiest.key, easiest.target or 1)
+    return Penalty(easiest.key, easiest.target)
