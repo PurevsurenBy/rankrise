@@ -59,7 +59,6 @@ Hard rules:
 | `identity` | Users, platform identities, invites, deletion and tombstones |
 | `game` | XP, levels, ranks, stats, streaks |
 | `quests` | Quest catalog, Daily Quests, Penalty Quests, progress, scaling |
-| `ai` | Optional LLM features such as flavour text and quest suggestions (M5) |
 | `chat` | Platform adapters (Telegram, later Discord), the System voice, conversation flows |
 | `platform` | Shared infrastructure: config, logging, database, clock, job app, version |
 
@@ -130,8 +129,6 @@ Import rules, enforced by import-linter in CI:
   crash can lose one but never handle it twice. Rows are removed after 7 days.
 - Procrastinate's own tables, installed by the first Alembic migration.
 
-Later milestones add `ai_usage`.
-
 ### 2.4 Time
 
 All domain code reads time through a `Clock` port. Production uses the system
@@ -167,8 +164,6 @@ development they live in `backend/.env`, which is gitignored; only
 | `DEFAULT_TIMEZONE` | M1b | IANA timezone for new players. Default `UTC` |
 | `HC_PING_HEARTBEAT` | M1c | healthchecks.io URL pinged by the worker heartbeat; optional |
 | `DELETION_HASH_SALT` | M2b | Salt for hashing platform IDs in `deletion_tombstones`, 16 characters or more. Never change it. Without it `/delete` is unavailable |
-| `ANTHROPIC_API_KEY` | M5 | AI features; optional |
-| `AI_MONTHLY_BUDGET_USD` | M5 | Hard monthly spend cap |
 | `DISCORD_BOT_TOKEN` | M6 | Discord Gateway bot |
 | `HC_PING_BACKUP` | Ops | healthchecks.io URL pinged after a successful backup; optional |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Ops | Backup target; optional, but set all four or none |
@@ -234,9 +229,9 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   options here are outbound connections, so the Pi needs no inbound ports, TLS
   or DNS. Cost: one polling process per bot token.
 - **Invite-only access with single-use links.** Rejected open registration, with
-  or without a player limit: it would mean holding strangers' personal data,
-  handling spam and sharing the AI budget with anyone who finds the bot. Opening
-  up later is easy; closing is not. Cost: the admin sends each player a link.
+  or without a player limit: it would mean holding strangers' personal data
+  and handling spam from anyone who finds the bot. Opening up later is easy; closing is
+  not. Cost: the admin sends each player a link.
 - **Platform-neutral identity.** `users` plus `identities`, unique on
   `(provider, external_id)`. Rejected the Telegram user ID as the primary key
   and per-platform user tables: game state hangs off `users.id`, registration is
@@ -260,6 +255,10 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   file is easy to edit, and every change is still reviewed, tested and versioned. Cost:
   changing a task needs a release. Released tasks are retired, never deleted, because
   history and buttons refer to them.
+- **No AI.** Rejected letting a language model write texts or choose tasks and targets:
+  fixed rules can do this from buttons and recorded progress, and they are predictable,
+  testable and private. A model would add an outside service, checks on every answer and
+  a fallback, for little gain. Reconsider if players need to write in their own words.
 - **PostgreSQL 18, SQLAlchemy 2 async, psycopg 3.** Rejected SQLite and asyncpg:
   psycopg 3 is the one driver both SQLAlchemy and Procrastinate use, so there is
   a single driver and connection string. Cost: integration tests need a real
