@@ -59,13 +59,13 @@ def test_partial_progress_earns_a_share_but_no_stat() -> None:
 
 def test_a_full_clear_earns_the_bonus() -> None:
     walk = TaskResult("walk", "vitality", 20, 20)
-    journal = TaskResult("journal", "spirit", 1, 1)
-    assert day_awards([walk, journal], E) == (
+    meditation = TaskResult("meditation", "spirit", 1, 1)
+    assert day_awards([walk, meditation], E) == (
         Award("walk", 30, "vitality"),
-        Award("journal", 30, "spirit"),
+        Award("meditation", 30, "spirit"),
         Award(CLEAR_SOURCE, 30, CLEAR_STAT),
     )
-    unfinished = TaskResult("journal", "spirit", 0, 1)
+    unfinished = TaskResult("meditation", "spirit", 0, 1)
     assert day_awards([walk, unfinished], E) == (Award("walk", 30, "vitality"),)
 
 

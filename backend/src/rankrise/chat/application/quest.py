@@ -128,17 +128,12 @@ def _record_action(item: TaskProgress, opens: str, total: int) -> str:
 
 
 def quest_buttons(quest: Sequence[TaskProgress], day: date, *, penalty: bool = False) -> Rows:
-    """One button per task, with a ✓ once it is complete.
-
-    Tasks that are simply done or not change with a single tap, back and forth.
-    """
+    """One button per task, with a ✓ once it is complete."""
     tasks = _task_rows(
         [
             Button(
                 f"✓ {item.task.name}" if item.complete else item.task.name,
-                task_action(item, day)
-                if item.task.target is not None
-                else _record_action(item, task_action(item, day), 0 if item.complete else 1),
+                task_action(item, day),
             )
             for item in quest
         ]
@@ -300,7 +295,7 @@ class QuestMenu:
             ):
                 return await self._quest(player, voice.QUEST_CHANGED)
             item = TaskProgress(item.task, int(total))
-        if item.task.target is None or item.complete:
+        if item.complete:
             return await self._quest(player)
         # Stay on an unfinished task, to add more or fix a mistake.
         quest = await self._log.on(player.user_id, today) or ()

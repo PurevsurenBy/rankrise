@@ -6,6 +6,7 @@
 #
 # [key]      Stored with every player's history: never rename it.
 # id         A number of its own, used by buttons already sent: never change or reuse it.
+#            4, 7 and 9 belonged to tasks that were removed.
 # name       What players see.
 # stat       strength, vitality, intellect, focus or spirit.
 # target     The amount for the lowest rank. It grows with the rank.
@@ -25,7 +26,17 @@ target = 20
 step = 5
 ceiling = 100
 physical = true
-penalty = 1
+penalty = 2
+
+[sit_ups]
+id = 10
+name = "Sit-ups"
+stat = "strength"
+target = 20
+step = 5
+ceiling = 100
+physical = true
+penalty = 3
 
 [squats]
 id = 1
@@ -35,7 +46,28 @@ target = 30
 step = 5
 ceiling = 150
 physical = true
-penalty = 2
+penalty = 4
+
+[lunges]
+id = 11
+name = "Lunges"
+stat = "strength"
+target = 20
+step = 10
+ceiling = 100
+physical = true
+penalty = 5
+
+[plank]
+id = 12
+name = "Plank"
+stat = "strength"
+target = 30
+unit = "sec"
+step = 5
+ceiling = 300
+physical = true
+penalty = 1
 
 [walk]
 id = 2
@@ -46,7 +78,29 @@ unit = "min"
 step = 5
 ceiling = 90
 physical = true
-penalty = 5
+penalty = 10
+
+[running]
+id = 13
+name = "Running"
+stat = "vitality"
+target = 10
+unit = "min"
+step = 5
+ceiling = 60
+physical = true
+penalty = 12
+
+[stretching]
+id = 14
+name = "Stretching"
+stat = "vitality"
+target = 10
+unit = "min"
+step = 5
+ceiling = 30
+physical = true
+penalty = 8
 
 [water]
 id = 3
@@ -56,11 +110,6 @@ target = 6
 unit = "glasses"
 ceiling = 10
 
-[sleep_on_time]
-id = 4
-name = "Sleep on time"
-stat = "vitality"
-
 [reading]
 id = 5
 name = "Reading"
@@ -69,7 +118,17 @@ target = 15
 unit = "min"
 step = 5
 ceiling = 90
-penalty = 4
+penalty = 9
+
+[study]
+id = 15
+name = "Study"
+stat = "intellect"
+target = 20
+unit = "min"
+step = 5
+ceiling = 120
+penalty = 11
 
 [deep_work]
 id = 6
@@ -79,12 +138,16 @@ target = 30
 unit = "min"
 step = 5
 ceiling = 180
-penalty = 6
+penalty = 13
 
-[no_phone_first_hour]
-id = 7
-name = "No phone in the first hour"
+[breathing]
+id = 16
+name = "Breathing exercises"
 stat = "focus"
+target = 5
+unit = "min"
+ceiling = 20
+penalty = 6
 
 [meditation]
 id = 8
@@ -93,9 +156,4 @@ stat = "spirit"
 target = 5
 unit = "min"
 ceiling = 30
-penalty = 3
-
-[journal]
-id = 9
-name = "Journal"
-stat = "spirit"
+penalty = 7

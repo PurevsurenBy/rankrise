@@ -12,8 +12,8 @@ class TaskProgress:
 
     @property
     def full(self) -> int:
-        """The amount that completes the task: its target, or 1 if it is simply done or not."""
-        return self.task.target or 1
+        """The amount that completes the task."""
+        return self.task.target
 
     @property
     def complete(self) -> bool:
@@ -22,7 +22,7 @@ class TaskProgress:
     @property
     def summary(self) -> str:
         """Name and progress, e.g. "Walk · 5 of 20 min"."""
-        if self.task.target is None or self.complete or self.done == 0:
+        if self.complete or self.done == 0:
             return self.task.goal
         return f"{self.task.name} · {self.done} of {self.task.target} {self.task.unit}".rstrip()
 

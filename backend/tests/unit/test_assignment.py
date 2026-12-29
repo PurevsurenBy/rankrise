@@ -55,11 +55,10 @@ def test_excluding_an_unassigned_task_changes_nothing() -> None:
 
 
 def test_a_week_is_made_of_the_tasks_and_targets_it_began_with() -> None:
-    tasks = assign_tasks(1, MONDAY, {"walk": 10, "water": 6, "journal": None}, ())
+    tasks = assign_tasks(1, MONDAY, {"walk": 10, "water": 6, "a_removed_task": 1}, ())
     assert [(task.key, task.target) for task in tasks] == [
         ("walk", 10),
         ("water", 6),
-        ("journal", None),
     ]
     # A task counts as excluded even if its target has changed since.
     [walk] = [task for task in ACTIVE_TASKS if task.key == "walk"]
@@ -81,11 +80,11 @@ async def test_too_many_exclusions_are_refused() -> None:
         async def save(self, user_id: int, task_keys: object) -> None:
             raise NotImplementedError
 
-        async def begin(self, user_id: int, monday: date, targets: object) -> dict[str, int | None]:
+        async def begin(self, user_id: int, monday: date, targets: object) -> dict[str, int]:
             raise NotImplementedError
 
         async def rank_index(self, user_id: int, day: date) -> int:
             raise NotImplementedError
 
-    with pytest.raises(ValueError, match="at most 4"):
-        await AssignedTasks(Unused(), Unused(), Unused()).exclude(1, ACTIVE_TASKS[:5])
+    with pytest.raises(ValueError, match="at most 8"):
+        await AssignedTasks(Unused(), Unused(), Unused()).exclude(1, ACTIVE_TASKS[:9])

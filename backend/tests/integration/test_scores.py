@@ -11,8 +11,8 @@ from rankrise.platform import db
 from rankrise.platform.clock import SystemClock
 
 TODAY = date(2026, 12, 25)
-DONE = [TaskResult("walk", "vitality", 20, 20), TaskResult("journal", "spirit", 1, 1)]
-HALF = [TaskResult("walk", "vitality", 10, 20), TaskResult("journal", "spirit", 0, 1)]
+DONE = [TaskResult("walk", "vitality", 20, 20), TaskResult("meditation", "spirit", 1, 1)]
+HALF = [TaskResult("walk", "vitality", 10, 20), TaskResult("meditation", "spirit", 0, 1)]
 
 
 async def test_settling_repeating_correcting_and_deleting(engine: AsyncEngine) -> None:

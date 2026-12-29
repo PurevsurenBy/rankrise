@@ -136,16 +136,23 @@ class FakeExclusions:
 
 
 class FakeWeeks:
-    def __init__(self) -> None:
-        self.targets: dict[tuple[int, date], Mapping[str, int | None]] = {}
+    """Every week can be made of the same tasks, so changing tasks.toml breaks no chat test."""
 
-    async def load(self, user_id: int, monday: date) -> Mapping[str, int | None] | None:
-        return self.targets.get((user_id, monday))
+    async def load(self, user_id: int, monday: date) -> Mapping[str, int]:
+        return {
+            "push_ups": 20,
+            "squats": 30,
+            "walk": 20,
+            "water": 6,
+            "reading": 15,
+            "deep_work": 30,
+            "meditation": 5,
+        }
 
     async def begin(
-        self, user_id: int, monday: date, targets: Mapping[str, int | None]
-    ) -> Mapping[str, int | None]:
-        return self.targets.setdefault((user_id, monday), targets)
+        self, user_id: int, monday: date, targets: Mapping[str, int]
+    ) -> Mapping[str, int]:
+        raise NotImplementedError
 
 
 class FakeProgress:
@@ -536,7 +543,7 @@ async def test_onboarding_with_buttons_right_after_start(
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     await press("▢ Push-ups")
     marked = await press("▢ Squats")
-    assert "Marked: 2 of up to 4." in (marked.text or "")
+    assert "Marked: 2 of up to 8." in (marked.text or "")
     assert "✕ Squats" in buttons(marked)
     assigned = await press("Confirm")
     text = assigned.text or ""
@@ -571,29 +578,30 @@ async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) ->
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
     assert "Daily Quest assigned." in sent_texts(session)[-1][1]
 
-    exclusions.keys[1] = ["push_ups", "squats", "walk", "water"]
+    physical = [task for task in ACTIVE_TASKS if task.physical]
+    assert len(physical) == 8
+    exclusions.keys[1] = [task.key for task in physical]
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/limits"))
     menu = session.requests[-1]
     assert isinstance(menu, SendMessage)
-    assert "Marked: 4 of up to 4." in visible(menu.text)
-    # A fifth mark is refused until another one is removed, which may be on another page.
+    assert "Marked: 8 of up to 8." in visible(menu.text)
+    # A ninth mark is refused until another one is removed, which may be on another page.
     await tap(dispatcher, bot, session, "More ›")
-    refused = await tap(dispatcher, bot, session, "▢ Journal")
-    assert "Marked: 4 of up to 4.\nPush-ups, Squats, Walk, Water\nLimit reached." in (
-        refused.text or ""
-    )
-    assert "▢ Journal" in buttons(refused)  # still on its page
-    for label in ("More ›", "✕ Walk", "More ›", "▢ Journal", "Confirm"):
+    refused = await tap(dispatcher, bot, session, "▢ Water")
+    names = ", ".join(task.name for task in physical)
+    assert f"Marked: 8 of up to 8.\n{names}\nLimit reached." in (refused.text or "")
+    assert "▢ Water" in buttons(refused)  # still on its page
+    for label in ("✕ Running", "▢ Water", "Confirm"):
         assert "Limit reached." not in ((await tap(dispatcher, bot, session, label)).text or "")
-    assert exclusions.keys[1] == ["push_ups", "squats", "water", "journal"]
+    assert set(exclusions.keys[1]) == {task.key for task in physical} - {"running"} | {"water"}
 
 
 async def test_recording_progress_until_the_quest_is_cleared(
     bot: Bot, session: RecordingSession
 ) -> None:
-    # Leaves Walk, Water, Reading, Deep work, Meditation and Journal; week and player pick four.
+    # Leaves Walk, Water, Reading, Deep work and Meditation; week and player pick four.
     exclusions, progress, clock = FakeExclusions(), FakeProgress(), FakeClock(NOW)
-    exclusions.keys[1] = ["push_ups", "squats", "sleep_on_time", "no_phone_first_hour"]
+    exclusions.keys[1] = ["push_ups", "squats"]
     dispatcher = make_dispatcher(
         FakeRegister(region_set=True), exclusions=exclusions, progress=progress, clock=clock
     )
@@ -684,7 +692,7 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     quest = await assigned_to(exclusions).on(1, NOW.date()) or ()
     other = next(task for task in quest if task.key != "walk")
-    progress.done[1, NOW.date()] = {other.key: other.target or 1}
+    progress.done[1, NOW.date()] = {other.key: other.target}
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
 
     await press("Walk")
@@ -728,30 +736,6 @@ async def test_a_double_tap_adds_only_once(bot: Bot, session: RecordingSession) 
     assert progress.done == {(1, NOW.date()): {"walk": 5}}
 
 
-async def test_a_yes_or_no_task_flips_with_one_tap(bot: Bot, session: RecordingSession) -> None:
-    exclusions, progress = FakeExclusions(), FakeProgress()
-    exclusions.keys[1] = ["meditation"]  # gives this player a yes-or-no task this week
-    dispatcher = make_dispatcher(
-        FakeRegister(region_set=True), exclusions=exclusions, progress=progress
-    )
-    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
-    day = str(NOW.date())
-    [(key, name)] = [
-        (task.key, task.name)
-        for task in await assigned_to(exclusions).on(1, NOW.date()) or ()
-        if task.target is None
-    ][:1]
-
-    await dispatcher.feed_update(bot, button_update(ADMIN_ID, f"log:{day}:{key}:0:1"))
-    assert progress.done[1, NOW.date()] == {key: 1}
-    [edited] = [m for m in session.requests[-2:] if isinstance(m, EditMessageText)]
-    # The ✓ shows that it is done, so a tap that takes it back is no surprise.
-    assert buttons(edited)[f"✓ {name}"] == f"log:{day}:{key}:1:0"
-    undone = await tap(dispatcher, bot, session, f"✓ {name}")
-    assert buttons(undone)[name] == f"log:{day}:{key}:0:1"
-    assert progress.done[1, NOW.date()] == {key: 0}
-
-
 async def test_forged_task_buttons_record_nothing(bot: Bot, session: RecordingSession) -> None:
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = ["push_ups", "squats"]  # Walk is assigned, as the only physical task
@@ -778,7 +762,9 @@ async def test_quest_is_silent_for_strangers_and_bad_buttons(
         await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", command))
     await dispatcher.feed_update(bot, button_update(STRANGER_ID, "limit:save:0"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
-    for action in ("limit:save:31", "limit:save:1024", "limit:toggle:x", "limit:"):
+    # More marks than allowed, a task that does not exist, and nonsense.
+    too_many = sum(1 << task.id for task in ACTIVE_TASKS[:9])
+    for action in (f"limit:save:{too_many}", f"limit:save:{1 << 99}", "limit:toggle:x", "limit:"):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
 
     assert exclusions.keys == {}
@@ -1002,22 +988,24 @@ async def test_every_city_and_task_is_on_some_page(bot: Bot, session: RecordingS
 
     await tap(dispatcher, bot, session, "Europe")
     first = buttons(await tap(dispatcher, bot, session, "Berlin · 13:05"))
-    second = buttons(await tap(dispatcher, bot, session, "More ›"))
-    assert {f"▢ {task.name}" for task in ACTIVE_TASKS} <= first.keys() | second.keys()
-    assert buttons(await tap(dispatcher, bot, session, "More ›")).keys() == first.keys()
+    names, page = set(first), first
+    while (page := buttons(await tap(dispatcher, bot, session, "More ›"))).keys() != first.keys():
+        assert not names >= page.keys()  # always something new, until the first page again
+        names |= page.keys()
+    assert {f"▢ {task.name}" for task in ACTIVE_TASKS} <= names
 
 
 async def test_marks_survive_turning_the_page(bot: Bot, session: RecordingSession) -> None:
     exclusions = FakeExclusions()
     dispatcher = make_dispatcher(FakeRegister(region_set=True), exclusions=exclusions)
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
-    for label in ("▢ Squats", "More ›", "▢ Journal", "More ›"):
+    for label in ("▢ Squats", "More ›", "▢ Study", "More ›", "More ›"):
         marked = await tap(dispatcher, bot, session, label)
-    assert "Marked: 2 of up to 4.\nSquats, Journal" in (marked.text or "")
+    assert "Marked: 2 of up to 8.\nSquats, Study" in (marked.text or "")
     assert "✕ Squats" in buttons(marked)
     assert exclusions.keys == {}
     await tap(dispatcher, bot, session, "Confirm")
-    assert exclusions.keys == {1: ["squats", "journal"]}
+    assert exclusions.keys == {1: ["squats", "study"]}
 
 
 async def test_buttons_sent_before_there_were_pages_still_work(
@@ -1108,7 +1096,7 @@ async def test_a_cleared_day_needs_no_shield(bot: Bot, session: RecordingSession
     exclusions, progress = FakeExclusions(), FakeProgress()
     exclusions.keys[1] = []
     quest = await assigned_to(exclusions).on(1, NOW.date()) or ()
-    progress.done[1, NOW.date()] = {task.key: task.target or 1 for task in quest}
+    progress.done[1, NOW.date()] = {task.key: task.target for task in quest}
     dispatcher = make_dispatcher(
         FakeRegister(region_set=True), exclusions=exclusions, progress=progress
     )

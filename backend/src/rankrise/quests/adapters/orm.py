@@ -11,7 +11,6 @@ class TaskExclusionsRow(Base):
     """What a player cannot do. An empty list means they were asked and can do everything."""
 
     __tablename__ = "task_exclusions"
-    __table_args__ = (CheckConstraint("cardinality(task_keys) <= 4", name="at_most_four"),)
 
     user_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
@@ -28,7 +27,7 @@ class WeeklyTasksRow(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     monday: Mapped[date] = mapped_column(Date, primary_key=True)
-    targets: Mapped[dict[str, int | None]] = mapped_column(JSONB)
+    targets: Mapped[dict[str, int]] = mapped_column(JSONB)
 
 
 class TaskProgressRow(Base):

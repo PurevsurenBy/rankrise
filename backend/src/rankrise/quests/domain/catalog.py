@@ -26,7 +26,7 @@ class Task:
     id: int
     name: str
     stat: Stat
-    target: int | None = None  # at the lowest rank; None for tasks that are simply done or not
+    target: int  # at the lowest rank
     unit: str = ""
     step: int = 1
     ceiling: int | None = None
@@ -37,14 +37,10 @@ class Task:
     @property
     def goal(self) -> str:
         """Name and target, e.g. "Walk · 20 min"."""
-        if self.target is None:
-            return self.name
         return f"{self.name} · {self.target} {self.unit}".rstrip()
 
     def at_rank(self, rank: int) -> Task:
         """The task with the target of a rank, counted from 0. Rounded to the nearest step."""
-        if self.target is None:
-            return self
         grown = self.target * (100 + GROWTH_PER_RANK * rank)
         steps = (2 * grown + 100 * self.step) // (200 * self.step)  # halves round up
         target = max(steps, 1) * self.step
@@ -71,18 +67,15 @@ def _parse_task(key: str, fields: Mapping[str, Any]) -> Task:
             raise ValueError(f"unknown field {name}")
         if type(value) is not _FIELD_TYPES[name]:
             raise ValueError(f"{name} must be of type {_FIELD_TYPES[name].__name__}")
-    if missing := {"id", "name", "stat"} - fields.keys():
+    if missing := {"id", "name", "stat", "target"} - fields.keys():
         raise ValueError(f"missing {', '.join(sorted(missing))}")
     task = Task(key=key, **{**fields, "stat": Stat(fields["stat"])})
     if task.id < 0 or task.step < 1:
         raise ValueError("id must be at least 0, and step at least 1")
-    for amount in (task.target, task.ceiling):
-        if amount is not None and (amount < 1 or amount % task.step):
-            raise ValueError("target and ceiling must be multiples of step")
-    if task.ceiling is not None and task.ceiling < (task.target or 0):
+    if task.target < 1 or task.target % task.step or (task.ceiling or 0) % task.step:
+        raise ValueError("target and ceiling must be multiples of step")
+    if task.ceiling is not None and task.ceiling < task.target:
         raise ValueError("ceiling must not be below target")
-    if task.penalty is not None and task.target is None:
-        raise ValueError("a penalty needs a target")
     return task
 
 

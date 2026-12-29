@@ -20,13 +20,13 @@ class ExclusionRepository(Protocol):
 
 
 class WeekRepository(Protocol):
-    async def load(self, user_id: int, monday: date) -> Mapping[str, int | None] | None:
+    async def load(self, user_id: int, monday: date) -> Mapping[str, int] | None:
         """The tasks a player's week began with: the base target per key. None if not saved."""
         ...
 
     async def begin(
-        self, user_id: int, monday: date, targets: Mapping[str, int | None]
-    ) -> Mapping[str, int | None]:
+        self, user_id: int, monday: date, targets: Mapping[str, int]
+    ) -> Mapping[str, int]:
         """Save the week, unless it is saved already. Returns what is saved."""
         ...
 
@@ -76,7 +76,7 @@ class AssignedTasks:
         rank = await self._ranks.rank_index(user_id, day)
         return tuple(task.at_rank(rank) for task in assign_tasks(user_id, day, targets, excluded))
 
-    async def _week(self, user_id: int, monday: date) -> Mapping[str, int | None]:
+    async def _week(self, user_id: int, monday: date) -> Mapping[str, int]:
         """The tasks the week can be made of. Saved when first needed, and fixed from then on."""
         saved = await self._weeks.load(user_id, monday)
         if saved is not None:
