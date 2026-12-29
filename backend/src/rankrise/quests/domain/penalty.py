@@ -4,12 +4,8 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date
 
-from rankrise.quests.domain.catalog import CATALOG, Task
+from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, Task
 from rankrise.quests.domain.progress import TaskProgress
-
-# Easiest first. Tasks that make no sense twice a day, such as water or sleep, are left out.
-# Must hold more tasks than a player can exclude.
-PENALTY_ORDER = ("push_ups", "squats", "meditation", "reading", "walk", "deep_work")
 
 # After this many days in a row with nothing recorded, the player is away: no more penalties.
 AWAY_AFTER = 7
@@ -46,8 +42,8 @@ def pick_penalty(assigned: Collection[Task], excluded: Collection[Task]) -> Pena
 
     One that is not theirs keeps its lowest target: they may not be used to it.
     """
-    fitting = [task for task in assigned if task.key in PENALTY_ORDER] or [
-        task for task in CATALOG if task.key in PENALTY_ORDER and task not in excluded
+    fitting = [task for task in assigned if task.penalty is not None] or [
+        task for task in ACTIVE_TASKS if task.penalty is not None and task not in excluded
     ]
-    easiest = min(fitting, key=lambda task: PENALTY_ORDER.index(task.key))
+    easiest = min(fitting, key=lambda task: task.penalty or 0)
     return Penalty(easiest.key, easiest.target or 1)

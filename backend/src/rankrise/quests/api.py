@@ -7,15 +7,17 @@ from rankrise.quests.adapters.repository import (
     SqlExclusionRepository,
     SqlPenaltyRepository,
     SqlProgressRepository,
+    SqlWeekRepository,
 )
 from rankrise.quests.application.penalty import DayRecords, EndOfDay, PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks, Ranks
 from rankrise.quests.domain.assignment import MAX_EXCLUSIONS
-from rankrise.quests.domain.catalog import CATALOG, Stat, Task
+from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, Stat, Task
 from rankrise.quests.domain.progress import TaskProgress
 
 __all__ = [
+    "ACTIVE_TASKS",
     "CATALOG",
     "MAX_EXCLUSIONS",
     "Stat",
@@ -32,7 +34,9 @@ __all__ = [
 def build_assigned_tasks(
     session_factory: async_sessionmaker[AsyncSession], ranks: Ranks
 ) -> AssignedTasks:
-    return AssignedTasks(SqlExclusionRepository(session_factory), ranks)
+    return AssignedTasks(
+        SqlExclusionRepository(session_factory), SqlWeekRepository(session_factory), ranks
+    )
 
 
 def build_quest_log(session_factory: async_sessionmaker[AsyncSession], ranks: Ranks) -> QuestLog:
