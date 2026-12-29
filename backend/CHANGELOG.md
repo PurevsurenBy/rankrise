@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.22.0](https://github.com/PurevsurenBy/rankrise/compare/v0.21.0...v0.22.0) (2026-12-29)
+
+
+### Features
+
+* **chat:** show the rank next to the player's name ([#54](https://github.com/PurevsurenBy/rankrise/issues/54)) ([2585fc6](https://github.com/PurevsurenBy/rankrise/commit/2585fc68bc4191e93d1eecf47db6f2776c20284e))
+* **quests:** keep each week's tasks when the task list changes ([#56](https://github.com/PurevsurenBy/rankrise/issues/56)) ([1876a14](https://github.com/PurevsurenBy/rankrise/commit/1876a14b5b69c7a4cd39b991373f224194541d20))
+* **quests:** replace yes-or-no tasks with measurable ones ([#58](https://github.com/PurevsurenBy/rankrise/issues/58)) ([6dd1dc7](https://github.com/PurevsurenBy/rankrise/commit/6dd1dc79d83b8caaf8bf12dff7a2110c327994ea))
+
 ## [0.21.0](https://github.com/PurevsurenBy/rankrise/compare/v0.20.0...v0.21.0) (2026-12-27)
 
 
