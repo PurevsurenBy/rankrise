@@ -90,7 +90,7 @@ async def test_equipment_brings_its_tasks_with_the_next_week(engine: AsyncEngine
         user = UserRow(display_name="Test", timezone="UTC", created_at=SystemClock().now())
         session.add(user)
     monday, week = date(2026, 12, 21), timedelta(days=7)
-    # Only pull-ups and dead hangs are left as physical tasks, so every quest has one of them.
+    # Only pull-ups and dead hangs are left as physical tasks, so every quest has both.
     bodyweight = [task for task in BASIC if task.physical]
     [bar] = [item for item in EQUIPMENT if item.key == "pull_up_bar"]
     assert await tasks.equipment(user.id) is None
@@ -107,8 +107,7 @@ async def test_equipment_brings_its_tasks_with_the_next_week(engine: AsyncEngine
     assert await tasks.on(user.id, monday + timedelta(days=6)) == before
     after = await tasks.on(user.id, monday + week)
     assert after is not None
-    [exercise] = [task for task in after if task.physical]
-    assert exercise.equipment == bar.key
+    assert [task.key for task in after if task.physical] == ["pull_ups", "dead_hang"]
 
     # A missed day brings a Penalty Quest with the bar. Without the bar, both change at once.
     end_of_day = build_end_of_day(sessions, scores)

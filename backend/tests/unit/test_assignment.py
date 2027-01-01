@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import date, timedelta
 from itertools import combinations
 
@@ -11,11 +12,30 @@ from rankrise.quests.domain.assignment import (
     max_exclusions,
     week_start,
 )
-from rankrise.quests.domain.catalog import ACTIVE_TASKS, EQUIPMENT
+from rankrise.quests.domain.catalog import ACTIVE_TASKS, EQUIPMENT, Stat, Task
 
 MONDAY = date(2026, 12, 28)  # its week runs into the new year
 BASIC = available_tasks(())  # what everybody can get
 TARGETS = {task.key: task.target for task in BASIC}
+
+
+def split(tasks: Iterable[Task]) -> tuple[list[Task], list[Task]]:
+    """The exercises and the calm tasks."""
+    tasks = list(tasks)
+    return [t for t in tasks if t.physical], [t for t in tasks if not t.physical]
+
+
+def stats(tasks: Iterable[Task]) -> set[Stat]:
+    return {task.stat for task in tasks}
+
+
+def test_a_quest_has_a_strength_and_an_endurance_exercise() -> None:
+    for equipment in ([], [item.key for item in EQUIPMENT]):
+        targets = {task.key: task.target for task in available_tasks(equipment)}
+        for user_id in range(1, 200):
+            exercises, calm = split(assign_tasks(user_id, MONDAY, targets, ()))
+            assert sorted(task.stat for task in exercises) == [Stat.STRENGTH, Stat.VITALITY]
+            assert len(stats(calm)) == 2
 
 
 def test_the_set_lasts_from_monday_to_sunday() -> None:
@@ -36,8 +56,13 @@ def test_every_allowed_set_of_exclusions_leaves_a_full_and_balanced_quest() -> N
             allowed = [task for task in BASIC if task not in excluded]
             assert len(set(tasks)) == 4
             assert not set(tasks) & set(excluded)
-            assert any(t.physical for t in tasks) == any(t.physical for t in allowed)
-            assert len({t.stat for t in tasks}) == min(4, len({t.stat for t in allowed}))
+            exercises, calm = split(tasks)
+            possible_exercises, possible_calm = split(allowed)
+            # Two of each, unless there are too few of one kind.
+            assert len(exercises) == max(min(2, len(possible_exercises)), 4 - len(possible_calm))
+            # As different as possible.
+            for chosen, possible in ((exercises, possible_exercises), (calm, possible_calm)):
+                assert len(stats(chosen)) == min(len(chosen), len(stats(possible)))
 
 
 def test_every_task_gets_its_turn() -> None:

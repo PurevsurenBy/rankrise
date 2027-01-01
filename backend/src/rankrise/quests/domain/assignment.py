@@ -5,9 +5,10 @@ from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import date, timedelta
 
-from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, Task
+from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, Stat, Task
 
 DAILY_TASK_COUNT = 4
+DAILY_EXERCISE_COUNT = 2
 
 
 def week_start(day: date) -> date:
@@ -39,6 +40,25 @@ def exclusions_among(available: Collection[Task], keys: Collection[str]) -> tupl
     return tuple(task for task in excluded if task in first)
 
 
+def _varied(tasks: Collection[Task]) -> list[Task]:
+    """The same tasks, with the first one of each stat in front."""
+    first: dict[Stat, Task] = {}
+    for task in tasks:
+        first.setdefault(task.stat, task)
+    return [*first.values(), *(task for task in tasks if task is not first[task.stat])]
+
+
+def _pick(shuffled: Collection[Task]) -> list[Task]:
+    """A strength and an endurance exercise, and two calm tasks of different stats.
+
+    If the player's limits leave too few of one kind, the other fills up.
+    """
+    exercises = _varied([task for task in shuffled if task.physical])
+    calm = _varied([task for task in shuffled if not task.physical])
+    in_order = (*exercises[:DAILY_EXERCISE_COUNT], *calm, *exercises[DAILY_EXERCISE_COUNT:])
+    return list(in_order[:DAILY_TASK_COUNT])
+
+
 def assign_tasks(
     user_id: int, day: date, targets: Mapping[str, int], excluded: Collection[Task]
 ) -> tuple[Task, ...]:
@@ -61,11 +81,5 @@ def assign_tasks(
         if task.key in targets and task.key not in excluded_keys
     ]
     candidates = sorted(offered, key=shuffled)
-    # One physical task first, then one task per stat, then whatever is left.
-    picked = [task for task in candidates if task.physical][:1]
-    for task in candidates:
-        if task.stat not in {chosen.stat for chosen in picked}:
-            picked.append(task)
-    picked += [task for task in candidates if task not in picked]
-    picked = picked[:DAILY_TASK_COUNT]
+    picked = _pick(candidates)
     return tuple(task for task in offered if task in picked)
