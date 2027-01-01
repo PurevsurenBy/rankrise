@@ -41,16 +41,17 @@ class PlayerFitnessRow(Base):
     endurance: Mapped[str] = mapped_column(String(16))
 
 
-class WeeklyTasksRow(Base):
-    """The tasks a player's week can be made of, with their base targets, as it began."""
+class DailyTasksRow(Base):
+    """What a player's day began with: the tasks to pick from and the ones of the day before."""
 
-    __tablename__ = "weekly_tasks"
+    __tablename__ = "daily_tasks"
 
     user_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    monday: Mapped[date] = mapped_column(Date, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
     targets: Mapped[dict[str, int]] = mapped_column(JSONB)
+    yesterday: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
 
 
 class TaskProgressRow(Base):

@@ -171,7 +171,7 @@ async def test_targets_follow_the_rank_the_day_started_with(sessions: Sessions) 
     assert after is not None
     base = {task.key: task for task in CATALOG}
     assert [item.task for item in before] == [base[item.task.key] for item in before]
-    assert [item.task for item in after] == [item.task.at_rank(1) for item in before]
+    assert [item.task for item in after] == [base[item.task.key].at_rank(1) for item in after]
     # Progress up to the higher target counts, and the Penalty Quest has it too.
     grown = next(item for item in after if item.full > base[item.task.key].target)
     assert await quests.record(player, tuesday, grown.task.key, grown.full)

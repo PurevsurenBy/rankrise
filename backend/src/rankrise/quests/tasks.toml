@@ -1,8 +1,8 @@
 # The tasks a Daily Quest can be made of, in the order players see them.
 #
 # To change one, edit this file and release. Targets, new tasks and retired tasks reach
-# each player with their next week, on Monday. Other changes apply at once, and a new stat
-# or physical can even swap a task in the middle of a week.
+# each player with their next day. Other changes apply at once, and a new stat or physical
+# can even swap a task in the middle of a day.
 #
 # [key]      Stored with every player's history: never rename it.
 # id         A number of its own, used by buttons already sent: never change or reuse it.

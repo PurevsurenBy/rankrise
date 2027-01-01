@@ -4,12 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.quests.adapters.jobs import build_end_of_day_blueprint
 from rankrise.quests.adapters.repository import (
+    SqlDayRepository,
     SqlEquipmentRepository,
     SqlExclusionRepository,
     SqlFitnessRepository,
     SqlPenaltyRepository,
     SqlProgressRepository,
-    SqlWeekRepository,
 )
 from rankrise.quests.application.penalty import DayRecords, EndOfDay, PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
@@ -45,7 +45,7 @@ def build_assigned_tasks(
         SqlExclusionRepository(session_factory),
         SqlEquipmentRepository(session_factory),
         SqlFitnessRepository(session_factory),
-        SqlWeekRepository(session_factory),
+        SqlDayRepository(session_factory),
         ranks,
     )
 
