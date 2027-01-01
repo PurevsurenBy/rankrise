@@ -60,7 +60,7 @@ from rankrise.quests.api import (
 from rankrise.quests.application.penalty import PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
-from rankrise.quests.domain.assignment import available_tasks
+from rankrise.quests.domain.assignment import DayStart, available_tasks
 from rankrise.quests.domain.penalty import ClosedDays, Penalty
 from tests.telegram_fakes import (
     RecordingSession,
@@ -175,23 +175,23 @@ class FakeFitness:
         self.saved[user_id] = fitness
 
 
-class FakeWeeks:
-    """Every week can be made of the same tasks, so changing tasks.toml breaks no chat test."""
+class FakeDays:
+    """Every day can be made of the same tasks, so changing tasks.toml breaks no chat test."""
 
-    async def load(self, user_id: int, monday: date) -> Mapping[str, int]:
-        return {
-            "push_ups": 20,
-            "squats": 30,
-            "walk": 20,
-            "water": 6,
-            "reading": 15,
-            "deep_work": 30,
-            "meditation": 5,
-        }
+    async def load(self, user_id: int, day: date) -> DayStart:
+        return DayStart(
+            {
+                "push_ups": 20,
+                "squats": 30,
+                "walk": 20,
+                "water": 6,
+                "reading": 15,
+                "deep_work": 30,
+                "meditation": 5,
+            }
+        )
 
-    async def begin(
-        self, user_id: int, monday: date, targets: Mapping[str, int]
-    ) -> Mapping[str, int]:
+    async def begin(self, user_id: int, day: date, start: DayStart) -> DayStart:
         raise NotImplementedError
 
 
@@ -330,7 +330,7 @@ def assigned_to(exclusions: FakeExclusions) -> AssignedTasks:
         exclusions,
         FakeEquipment(),
         FakeFitness(),
-        FakeWeeks(),
+        FakeDays(),
         Scores(FakeAwards(), FakeRestDays()),
     )
 
@@ -357,7 +357,7 @@ def make_dispatcher(
         exclusions or FakeExclusions(),
         equipment or FakeEquipment(),
         fitness or FakeFitness(),
-        FakeWeeks(),
+        FakeDays(),
         scores,
     )
     penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
@@ -686,7 +686,7 @@ async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) ->
 async def test_recording_progress_until_the_quest_is_cleared(
     bot: Bot, session: RecordingSession
 ) -> None:
-    # Leaves Walk, Water, Reading, Deep work and Meditation; week and player pick four.
+    # Leaves Walk, Water, Reading, Deep work and Meditation; day and player pick four.
     exclusions, progress, clock = FakeExclusions(), FakeProgress(), FakeClock(NOW)
     exclusions.keys[1] = ["push_ups", "squats"]
     dispatcher = make_dispatcher(
@@ -1127,7 +1127,7 @@ async def test_fitness_is_answered_in_settings(bot: Bot, session: RecordingSessi
     assert not any("✓" in label for label in buttons(await press("Fitness")))
     await press("More than 25")
     saved = (await press("Less than 5 min")).text or ""
-    assert "Your new targets start on Monday." in saved
+    assert "Your new targets start tomorrow." in saved
     assert "Fitness: strength high, endurance low" in saved
     assert fitness.saved == {1: Fitness(FitnessLevel.HIGH, FitnessLevel.LOW)}
 

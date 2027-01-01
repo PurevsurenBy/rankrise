@@ -18,7 +18,7 @@ in the morning.
    two questions about your fitness and rule out the tasks you cannot do. It is all
    buttons, with nothing to type.
 2. **Get your quest.** The System chooses four tasks, a mix of exercise and calmer habits.
-   They stay the same all week, so habits can form, and change every Monday.
+   They are new every day, so the same exercise rarely comes twice in a row.
 3. **Record progress** as you go, until midnight in your own timezone.
 4. **Rise, or fall.** Full clears build your streak and your level. A higher rank earns more
    XP and sets higher targets. Fail a Penalty Quest and you lose XP, maybe even your rank.

@@ -35,7 +35,7 @@ STATE_EQUIPMENT = "Some tasks need equipment. Mark what you have at home."
 EQUIPMENT_SAVED = "Equipment saved."
 ASK_STRENGTH = "How many push-ups can you do in a row?"
 ASK_ENDURANCE = "How long can you run without a break?"
-FITNESS_SAVED = "Fitness saved. Your new targets start on Monday."
+FITNESS_SAVED = "Fitness saved. Your new targets start tomorrow."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
 DAY_OVER = "That day is over. Nothing changed."
 QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
@@ -125,7 +125,7 @@ def settings(
                     f"Cannot do: {_bold(', '.join(excluded) or 'nothing marked')}",
                 ]
             ),
-            "<i>New equipment and fitness count from Monday. "
+            "<i>New equipment and fitness count from tomorrow. "
             "Other changes take effect at once.</i>",
         ]
     )
@@ -314,7 +314,7 @@ def daily_quest(
     lines = [DAILY_QUEST, *notices, status, _quote(checklist), *penalty, level]
     if streak or paused:
         lines.append(streak_line(streak, paused=paused))
-    hints = ["New tasks every Monday. Cannot do one? Open Settings, then Limits."]
+    hints = ["New tasks every day. Cannot do one? Open Settings, then Limits."]
     if complete < len(tasks):
         lines.append("Select a task to record progress.")
         if physical:

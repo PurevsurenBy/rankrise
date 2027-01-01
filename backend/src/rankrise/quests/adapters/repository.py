@@ -7,13 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rankrise.quests.adapters.orm import (
     ClosedDaysRow,
+    DailyTasksRow,
     PenaltyQuestRow,
     PlayerEquipmentRow,
     PlayerFitnessRow,
     TaskExclusionsRow,
     TaskProgressRow,
-    WeeklyTasksRow,
 )
+from rankrise.quests.domain.assignment import DayStart
 from rankrise.quests.domain.fitness import Fitness, FitnessLevel
 from rankrise.quests.domain.penalty import ClosedDays, Penalty
 
@@ -80,27 +81,26 @@ class SqlFitnessRepository:
             )
 
 
-class SqlWeekRepository:
+class SqlDayRepository:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
-    async def load(self, user_id: int, monday: date) -> Mapping[str, int] | None:
+    async def load(self, user_id: int, day: date) -> DayStart | None:
         async with self._session_factory() as session:
-            row = await session.get(WeeklyTasksRow, (user_id, monday))
-            return None if row is None else row.targets
+            row = await session.get(DailyTasksRow, (user_id, day))
+            return None if row is None else DayStart(row.targets, row.yesterday)
 
-    async def begin(
-        self, user_id: int, monday: date, targets: Mapping[str, int]
-    ) -> Mapping[str, int]:
+    async def begin(self, user_id: int, day: date, start: DayStart) -> DayStart:
+        values = {"targets": dict(start.targets), "yesterday": list(start.yesterday)}
         async with self._session_factory() as session, session.begin():
             # The bot and the worker may both try: the first one counts.
             await session.execute(
-                insert(WeeklyTasksRow)
-                .values(user_id=user_id, monday=monday, targets=dict(targets))
+                insert(DailyTasksRow)
+                .values(user_id=user_id, day=day, **values)
                 .on_conflict_do_nothing()
             )
-            row = await session.get_one(WeeklyTasksRow, (user_id, monday))
-            return row.targets
+            row = await session.get_one(DailyTasksRow, (user_id, day))
+            return DayStart(row.targets, row.yesterday)
 
 
 class SqlProgressRepository:

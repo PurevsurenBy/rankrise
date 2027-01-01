@@ -44,7 +44,7 @@ def test_settings() -> None:
         "Equipment: <b>Bike</b>\n"
         "Fitness: <b>not set</b>\n"
         "Cannot do: <b>Push-ups, Squats</b></blockquote>\n"
-        "<i>New equipment and fitness count from Monday. Other changes take effect at once.</i>"
+        "<i>New equipment and fitness count from tomorrow. Other changes take effect at once.</i>"
     )
 
 
@@ -66,7 +66,7 @@ def test_daily_quest() -> None:
         "Streak: <b>3 days</b>\n"
         "Select a task to record progress.\n"
         "<i>Stop any exercise that hurts.\n"
-        "New tasks every Monday. Cannot do one? Open Settings, then Limits.</i>"
+        "New tasks every day. Cannot do one? Open Settings, then Limits.</i>"
     )
 
 

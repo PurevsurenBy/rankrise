@@ -1,13 +1,14 @@
-from collections.abc import Collection, Mapping, Sequence
-from datetime import date
+from collections.abc import Collection, Sequence
+from dataclasses import replace
+from datetime import date, timedelta
 from typing import Protocol
 
 from rankrise.quests.domain.assignment import (
+    DayStart,
     assign_tasks,
     available_tasks,
     exclusions_among,
     max_exclusions,
-    week_start,
 )
 from rankrise.quests.domain.catalog import CATALOG, EQUIPMENT, Equipment, Task
 from rankrise.quests.domain.fitness import Fitness, personal_targets
@@ -37,18 +38,13 @@ class FitnessRepository(Protocol):
     async def save(self, user_id: int, fitness: Fitness) -> None: ...
 
 
-class WeekRepository(Protocol):
-    async def load(self, user_id: int, monday: date) -> Mapping[str, int] | None:
-        """The tasks a player's week began with, or None if it is not saved.
-
-        Each key has the player's target at the lowest rank.
-        """
+class DayRepository(Protocol):
+    async def load(self, user_id: int, day: date) -> DayStart | None:
+        """What a player's day began with, or None if it is not saved."""
         ...
 
-    async def begin(
-        self, user_id: int, monday: date, targets: Mapping[str, int]
-    ) -> Mapping[str, int]:
-        """Save the week, unless it is saved already. Returns what is saved."""
+    async def begin(self, user_id: int, day: date, start: DayStart) -> DayStart:
+        """Save how the day begins, unless it is saved already. Returns what is saved."""
         ...
 
 
@@ -64,20 +60,20 @@ class Ranks(Protocol):
 
 
 class AssignedTasks:
-    """The four tasks the System gives a player each week, and what decides about them."""
+    """The four tasks the System gives a player each day, and what decides about them."""
 
     def __init__(
         self,
         exclusions: ExclusionRepository,
         equipment: EquipmentRepository,
         fitness: FitnessRepository,
-        weeks: WeekRepository,
+        days: DayRepository,
         ranks: Ranks,
     ) -> None:
         self._exclusions = exclusions
         self._equipment = equipment
         self._fitness = fitness
-        self._weeks = weeks
+        self._days = days
         self._ranks = ranks
 
     async def equipment(self, user_id: int) -> tuple[Equipment, ...] | None:
@@ -86,7 +82,7 @@ class AssignedTasks:
         return None if keys is None else tuple(item for item in EQUIPMENT if item.key in keys)
 
     async def equip(self, user_id: int, equipment: Collection[Equipment]) -> None:
-        """Replace what the player has at home."""
+        """Replace what the player has at home. New equipment counts from the next day."""
         await self._equipment.save(user_id, [item.key for item in EQUIPMENT if item in equipment])
 
     async def fitness(self, user_id: int) -> Fitness | None:
@@ -94,7 +90,7 @@ class AssignedTasks:
         return await self._fitness.load(user_id)
 
     async def set_fitness(self, user_id: int, fitness: Fitness) -> None:
-        """Counts from the next week, so a quest already begun never changes."""
+        """Counts from the next day, so a quest already begun never changes."""
         await self._fitness.save(user_id, fitness)
 
     async def available(self, user_id: int) -> tuple[Task, ...]:
@@ -129,27 +125,29 @@ class AssignedTasks:
 
         Their targets grow with the player's rank.
         """
-        excluded_keys = await self._exclusions.load(user_id)
-        if excluded_keys is None:
+        if await self._exclusions.load(user_id) is None:
             return None
-        targets = await self._week(user_id, week_start(day))
+        tasks = await self._assigned(user_id, day, await self._start(user_id, day))
         rank = await self._ranks.rank_index(user_id, day)
-        owned = {item.key for item in await self.equipment(user_id) or ()}
-        # The week may have fewer tasks than the player can get by now, if they added equipment.
-        offered = available_tasks(owned, [task for task in CATALOG if task.key in targets])
-        excluded = exclusions_among(offered, excluded_keys)
-        tasks = assign_tasks(
-            user_id, day, {task.key: targets[task.key] for task in offered}, excluded
-        )
         return tuple(task.at_rank(rank) for task in tasks)
 
-    async def _week(self, user_id: int, monday: date) -> Mapping[str, int]:
-        """The tasks the week can be made of, with the player's targets.
+    async def _assigned(self, user_id: int, day: date, start: DayStart) -> tuple[Task, ...]:
+        owned = {item.key for item in await self.equipment(user_id) or ()}
+        # The day may have fewer tasks than the player can get by now, if they added equipment.
+        offered = available_tasks(owned, [task for task in CATALOG if task.key in start.targets])
+        excluded = exclusions_among(offered, await self._exclusions.load(user_id) or ())
+        targets = {task.key: start.targets[task.key] for task in offered}
+        return assign_tasks(user_id, day, replace(start, targets=targets), excluded)
 
-        Saved when first needed, and fixed from then on.
-        """
-        saved = await self._weeks.load(user_id, monday)
+    async def _start(self, user_id: int, day: date) -> DayStart:
+        """Saved when first needed, and fixed from then on."""
+        saved = await self._days.load(user_id, day)
         if saved is not None:
             return saved
         targets = personal_targets(await self.available(user_id), await self.fitness(user_id))
-        return await self._weeks.begin(user_id, monday, targets)
+        day_before = day - timedelta(days=1)
+        before = await self._days.load(user_id, day_before)
+        # A day the player never saw has nothing to avoid.
+        given = await self._assigned(user_id, day_before, before) if before is not None else ()
+        start = DayStart(targets, [task.key for task in given])
+        return await self._days.begin(user_id, day, start)
