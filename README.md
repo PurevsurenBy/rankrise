@@ -36,9 +36,21 @@ in the morning.
 
 ## Can I play?
 
-Rankrise is invite-only: the bot answers only players whom its admin has invited, and there
-is no public sign-up. But you can run your own, for yourself and your friends. Try it
-[on your computer](#run-it-locally) first, or host it
+Yes, while there are places left:
+**[join Rankrise on Telegram](https://t.me/RankriseSystemBot?start=QQWC_lsTHesG)**.
+This invite is for the first 30 players and ends on 1 April 2027. Rankrise is a hobby
+project that is still changing, so expect a few rough edges.
+
+The bot stores your Telegram name and ID, your timezone, your equipment, the tasks you
+cannot do, and your quest history with any rest or sick days. You can delete your data in
+the bot at any time, under Settings. [Data retention](docs/data-retention.md) has the
+details, including how long backups are kept.
+
+Questions, problems or ideas? [Open an issue](https://github.com/PurevsurenBy/rankrise/issues/new).
+Issues are public, so leave out anything personal.
+
+Without an invite, the bot does not answer. But you can run your own, for yourself and your
+friends. Try it [on your computer](#run-it-locally) first, or host it
 [on a Raspberry Pi](docs/pi-setup.md).
 
 ## Under the hood
