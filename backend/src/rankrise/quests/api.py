@@ -6,6 +6,7 @@ from rankrise.quests.adapters.jobs import build_end_of_day_blueprint
 from rankrise.quests.adapters.repository import (
     SqlEquipmentRepository,
     SqlExclusionRepository,
+    SqlFitnessRepository,
     SqlPenaltyRepository,
     SqlProgressRepository,
     SqlWeekRepository,
@@ -15,6 +16,7 @@ from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks, Ranks
 from rankrise.quests.domain.assignment import max_exclusions
 from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, EQUIPMENT, Equipment, Stat, Task
+from rankrise.quests.domain.fitness import Fitness, FitnessLevel
 from rankrise.quests.domain.progress import TaskProgress
 
 __all__ = [
@@ -22,6 +24,8 @@ __all__ = [
     "CATALOG",
     "EQUIPMENT",
     "Equipment",
+    "Fitness",
+    "FitnessLevel",
     "Stat",
     "Task",
     "TaskProgress",
@@ -40,6 +44,7 @@ def build_assigned_tasks(
     return AssignedTasks(
         SqlExclusionRepository(session_factory),
         SqlEquipmentRepository(session_factory),
+        SqlFitnessRepository(session_factory),
         SqlWeekRepository(session_factory),
         ranks,
     )

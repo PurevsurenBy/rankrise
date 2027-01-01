@@ -46,5 +46,5 @@ class EquipmentMenu:
         await self._tasks.equip(player.user_id, owned)
         if await is_ready(self._tasks, player.user_id):
             return await self._settings_menu.show(account, voice.EQUIPMENT_SAVED)
-        # Onboarding goes straight on to the player's limits.
+        # Onboarding goes straight on to the player's fitness.
         return (await next_step(self._tasks, player.user_id)).reply

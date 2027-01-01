@@ -10,6 +10,8 @@ from rankrise.platform.clock import SystemClock
 from rankrise.quests.adapters.repository import SqlWeekRepository
 from rankrise.quests.api import (
     EQUIPMENT,
+    Fitness,
+    FitnessLevel,
     build_assigned_tasks,
     build_end_of_day,
     build_penalty_quests,
@@ -135,3 +137,33 @@ async def test_equipment_brings_its_tasks_with_the_next_week(engine: AsyncEngine
     async with sessions() as session, session.begin():
         await session.execute(delete(UserRow).where(UserRow.id == user.id))
     assert await tasks.equipment(user.id) is None
+
+
+async def test_fitness_sets_the_targets_of_the_next_week(engine: AsyncEngine) -> None:
+    sessions = db.create_session_factory(engine)
+    tasks = build_assigned_tasks(sessions, build_scores(sessions))
+    async with sessions() as session, session.begin():
+        user = UserRow(display_name="Test", timezone="UTC", created_at=SystemClock().now())
+        session.add(user)
+    monday, week = date(2026, 12, 21), timedelta(days=7)
+    # Push-ups are left as the only physical task, so every quest has them.
+    await tasks.exclude(user.id, [t for t in BASIC if t.physical and t.key != "push_ups"])
+
+    async def push_ups(day: date) -> int:
+        [target] = [t.target for t in await tasks.on(user.id, day) or () if t.key == "push_ups"]
+        return target
+
+    assert await tasks.fitness(user.id) is None
+    assert await push_ups(monday) == 20
+    easy = Fitness(FitnessLevel.LOW, FitnessLevel.HIGH)
+    await tasks.set_fitness(user.id, easy)
+    assert await tasks.fitness(user.id) == easy
+    assert await push_ups(monday + timedelta(days=6)) == 20  # a quest never changes midweek
+    assert await push_ups(monday + week) == 10
+    await tasks.set_fitness(user.id, Fitness(FitnessLevel.HIGH, FitnessLevel.LOW))
+    assert await push_ups(monday + week) == 10
+    assert await push_ups(monday + 2 * week) == 30
+
+    async with sessions() as session, session.begin():
+        await session.execute(delete(UserRow).where(UserRow.id == user.id))
+    assert await tasks.fitness(user.id) is None

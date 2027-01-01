@@ -9,10 +9,12 @@ from rankrise.quests.adapters.orm import (
     ClosedDaysRow,
     PenaltyQuestRow,
     PlayerEquipmentRow,
+    PlayerFitnessRow,
     TaskExclusionsRow,
     TaskProgressRow,
     WeeklyTasksRow,
 )
+from rankrise.quests.domain.fitness import Fitness, FitnessLevel
 from rankrise.quests.domain.penalty import ClosedDays, Penalty
 
 
@@ -54,6 +56,27 @@ class SqlEquipmentRepository:
                 insert(PlayerEquipmentRow)
                 .values(user_id=user_id, **values)
                 .on_conflict_do_update(index_elements=[PlayerEquipmentRow.user_id], set_=values)
+            )
+
+
+class SqlFitnessRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def load(self, user_id: int) -> Fitness | None:
+        async with self._session_factory() as session:
+            row = await session.get(PlayerFitnessRow, user_id)
+        if row is None:
+            return None
+        return Fitness(FitnessLevel(row.strength), FitnessLevel(row.endurance))
+
+    async def save(self, user_id: int, fitness: Fitness) -> None:
+        values = {"strength": fitness.strength.value, "endurance": fitness.endurance.value}
+        async with self._session_factory() as session, session.begin():
+            await session.execute(
+                insert(PlayerFitnessRow)
+                .values(user_id=user_id, **values)
+                .on_conflict_do_update(index_elements=[PlayerFitnessRow.user_id], set_=values)
             )
 
 

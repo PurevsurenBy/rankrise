@@ -35,13 +35,16 @@ def test_main_menu() -> None:
 
 def test_settings() -> None:
     local_time = datetime(2026, 12, 25, 20, 5, tzinfo=UTC)
-    assert voice.settings("Asia/Ulaanbaatar", local_time, ["Bike"], ["Push-ups", "Squats"]) == (
+    assert voice.settings(
+        "Asia/Ulaanbaatar", local_time, ["Bike"], None, ["Push-ups", "Squats"]
+    ) == (
         "<b>▣ RANKRISE // SETTINGS</b>\n"
         "<blockquote>Timezone: <b>Asia/Ulaanbaatar</b>\n"
         "Local time: <b>20:05</b>\n"
         "Equipment: <b>Bike</b>\n"
+        "Fitness: <b>not set</b>\n"
         "Cannot do: <b>Push-ups, Squats</b></blockquote>\n"
-        "<i>Changes take effect at once. Tasks for new equipment start on Monday.</i>"
+        "<i>New equipment and fitness count from Monday. Other changes take effect at once.</i>"
     )
 
 

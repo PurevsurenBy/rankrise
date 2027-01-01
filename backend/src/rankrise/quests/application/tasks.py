@@ -10,6 +10,7 @@ from rankrise.quests.domain.assignment import (
     week_start,
 )
 from rankrise.quests.domain.catalog import CATALOG, EQUIPMENT, Equipment, Task
+from rankrise.quests.domain.fitness import Fitness, personal_targets
 
 
 class ExclusionRepository(Protocol):
@@ -28,9 +29,20 @@ class EquipmentRepository(Protocol):
     async def save(self, user_id: int, equipment_keys: Sequence[str]) -> None: ...
 
 
+class FitnessRepository(Protocol):
+    async def load(self, user_id: int) -> Fitness | None:
+        """None if the player has not said yet."""
+        ...
+
+    async def save(self, user_id: int, fitness: Fitness) -> None: ...
+
+
 class WeekRepository(Protocol):
     async def load(self, user_id: int, monday: date) -> Mapping[str, int] | None:
-        """The tasks a player's week began with: the base target per key. None if not saved."""
+        """The tasks a player's week began with, or None if it is not saved.
+
+        Each key has the player's target at the lowest rank.
+        """
         ...
 
     async def begin(
@@ -58,11 +70,13 @@ class AssignedTasks:
         self,
         exclusions: ExclusionRepository,
         equipment: EquipmentRepository,
+        fitness: FitnessRepository,
         weeks: WeekRepository,
         ranks: Ranks,
     ) -> None:
         self._exclusions = exclusions
         self._equipment = equipment
+        self._fitness = fitness
         self._weeks = weeks
         self._ranks = ranks
 
@@ -74,6 +88,14 @@ class AssignedTasks:
     async def equip(self, user_id: int, equipment: Collection[Equipment]) -> None:
         """Replace what the player has at home."""
         await self._equipment.save(user_id, [item.key for item in EQUIPMENT if item in equipment])
+
+    async def fitness(self, user_id: int) -> Fitness | None:
+        """How fit the player says they are, or None if they have not been asked yet."""
+        return await self._fitness.load(user_id)
+
+    async def set_fitness(self, user_id: int, fitness: Fitness) -> None:
+        """Counts from the next week, so a quest already begun never changes."""
+        await self._fitness.save(user_id, fitness)
 
     async def available(self, user_id: int) -> tuple[Task, ...]:
         """The tasks the player has the equipment for."""
@@ -122,12 +144,12 @@ class AssignedTasks:
         return tuple(task.at_rank(rank) for task in tasks)
 
     async def _week(self, user_id: int, monday: date) -> Mapping[str, int]:
-        """The tasks the week can be made of, with their base targets.
+        """The tasks the week can be made of, with the player's targets.
 
         Saved when first needed, and fixed from then on.
         """
         saved = await self._weeks.load(user_id, monday)
         if saved is not None:
             return saved
-        targets = {task.key: task.target for task in await self.available(user_id)}
+        targets = personal_targets(await self.available(user_id), await self.fitness(user_id))
         return await self._weeks.begin(user_id, monday, targets)

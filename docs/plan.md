@@ -103,10 +103,14 @@ Import rules, enforced by import-linter in CI:
 - `player_equipment` (M5b): what each player has at home (`user_id`, `equipment_keys`).
   Tasks that need equipment only go to players who have it. No row means the player was
   not asked yet, and counts as having nothing.
-- `weekly_tasks` (M5a): the tasks a player's week can be made of, with their base targets
-  (`user_id`, `monday`, `targets`), copied from the catalog when the week is first needed.
-  So a change of the catalog, or new equipment, waits for the next week. The four assigned tasks and their
-  targets, which grow with the rank, are calculated from it.
+- `player_fitness` (M5b): how fit each player says they are (`user_id`, `strength`,
+  `endurance`, each low, medium or high). It makes their exercises easier or harder. No row
+  means the player was not asked yet, and gets the usual targets.
+- `weekly_tasks` (M5a): the tasks a player's week can be made of, with the player's targets
+  at the lowest rank (`user_id`, `monday`, `targets`). They are calculated from the catalog,
+  the equipment and the fitness when the week is first needed, so a change of these waits for
+  the next week. The four assigned tasks and their targets, which grow with the rank, are
+  calculated from it.
 - `task_progress` (M3a): each player's total per task and local day (`user_id`, `day`,
   `task_key`, `done`). A "+5" button carries the total it was shown with and
   the one it leads to, and does nothing once the total has changed, so a double tap

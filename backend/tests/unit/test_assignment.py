@@ -109,4 +109,6 @@ async def test_too_many_exclusions_are_refused() -> None:
             raise NotImplementedError
 
     with pytest.raises(ValueError, match="at most 8"):
-        await AssignedTasks(Nothing(), Nothing(), Nothing(), Nothing()).exclude(1, BASIC[:9])
+        await AssignedTasks(Nothing(), Nothing(), Nothing(), Nothing(), Nothing()).exclude(
+            1, BASIC[:9]
+        )

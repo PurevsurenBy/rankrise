@@ -33,6 +33,9 @@ PENALTY_QUEST = _header("PENALTY QUEST", DUE)
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
 STATE_EQUIPMENT = "Some tasks need equipment. Mark what you have at home."
 EQUIPMENT_SAVED = "Equipment saved."
+ASK_STRENGTH = "How many push-ups can you do in a row?"
+ASK_ENDURANCE = "How long can you run without a break?"
+FITNESS_SAVED = "Fitness saved. Your new targets start on Monday."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
 DAY_OVER = "That day is over. Nothing changed."
 QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
@@ -104,6 +107,7 @@ def settings(
     timezone: str,
     local_time: datetime,
     equipment: Sequence[str],
+    fitness: str | None,
     excluded: Sequence[str],
     notice: str | None = None,
 ) -> str:
@@ -117,10 +121,12 @@ def settings(
                     f"Timezone: {_bold(timezone)}",
                     f"Local time: {_bold(f'{local_time:%H:%M}')}",
                     f"Equipment: {_bold(', '.join(equipment) or 'none')}",
+                    f"Fitness: {_bold(fitness or 'not set')}",
                     f"Cannot do: {_bold(', '.join(excluded) or 'nothing marked')}",
                 ]
             ),
-            "<i>Changes take effect at once. Tasks for new equipment start on Monday.</i>",
+            "<i>New equipment and fitness count from Monday. "
+            "Other changes take effect at once.</i>",
         ]
     )
 
@@ -220,6 +226,16 @@ def state_equipment(owned: Sequence[str]) -> str:
     else:
         lines.append("<i>Nothing at home? Confirm without a mark.</i>")
     return "\n".join(lines)
+
+
+def fitness_question(number: int, question: str) -> str:
+    return "\n".join(
+        [
+            _header("FITNESS"),
+            f"Question {number} of 2. {_bold(question)}",
+            "<i>This sets your exercise targets. An estimate is enough.</i>",
+        ]
+    )
 
 
 def state_limits(excluded: Sequence[str], allowed: int, *, full: bool = False) -> str:
