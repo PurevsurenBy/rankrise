@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/PurevsurenBy/rankrise/compare/v0.23.0...v0.24.0) (2027-01-01)
+
+
+### Features
+
+* **identity:** add a group invite link for the first 30 players ([#63](https://github.com/PurevsurenBy/rankrise/issues/63)) ([592d1ac](https://github.com/PurevsurenBy/rankrise/commit/592d1acc6a05865c7355cec318fafc3e193a700c))
+
 ## [0.23.0](https://github.com/PurevsurenBy/rankrise/compare/v0.22.0...v0.23.0) (2027-01-01)
 
 
