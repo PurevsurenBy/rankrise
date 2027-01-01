@@ -25,9 +25,9 @@ Telegram is the first platform. Discord comes later. One person can link both
 platforms to one player.
 
 Access is invite-only. The admin (`ADMIN_TELEGRAM_USER_ID`) opens
-Invite, under Settings or with `/invite`, in a private chat and issues a link that
-registers one player and expires after 7 days.
-Anyone else gets no reply.
+Invite, under Settings or with `/invite`, in a private chat and issues a personal link
+for one player, which expires after 7 days, or a group link for the first 30 players,
+which expires after 90 days. Anyone else gets no reply.
 
 ## 2. Architecture
 
@@ -91,8 +91,9 @@ Import rules, enforced by import-linter in CI:
   `external_id`, `created_at`), unique on `(provider, external_id)`.
 - `dev_clock` (M1c): a single-row table holding the fake clock's offset, used only
   when `ENV=dev` so that the bot and the worker see the same time.
-- `invites` (M2a): single-use codes (`code`, `created_at`, `expires_at`, `used_at`).
-  They do not record who used them.
+- `invites` (M2a): codes for one player or a group (`code`, `created_at`, `expires_at`,
+  `max_players`, `players`). `players` counts the registrations; who they were is not
+  recorded. A new group code ends the one before.
 - `deletion_tombstones` (M2b): `identity_hash` and `deleted_at` of deleted accounts.
   Rows are removed after 120 days, once every backup with the account is gone.
   `/delete` removes the `users` row, so every table with player data must cascade
@@ -231,10 +232,12 @@ Each entry gives the choice, the main alternatives rejected and the reason.
   Gateway later. Rejected webhooks behind FastAPI or through a tunnel: both
   options here are outbound connections, so the Pi needs no inbound ports, TLS
   or DNS. Cost: one polling process per bot token.
-- **Invite-only access with single-use links.** Rejected open registration, with
-  or without a player limit: it would mean holding strangers' personal data
-  and handling spam from anyone who finds the bot. Opening up later is easy; closing is
-  not. Cost: the admin sends each player a link.
+- **Invite-only access, with personal and group links.** A group link can be posted
+  where many people see it, and its limit of players and days bounds who gets in.
+  Rejected only single-use links, because the admin had to send one to each player, and
+  open registration: it would mean holding the data of any number of strangers and
+  handling spam from anyone who finds the bot. Opening up later is easy; closing is not.
+  Cost: whoever has a group link can pass it on, until it is full or replaced.
 - **Platform-neutral identity.** `users` plus `identities`, unique on
   `(provider, external_id)`. Rejected the Telegram user ID as the primary key
   and per-platform user tables: game state hangs off `users.id`, registration is

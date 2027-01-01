@@ -16,6 +16,7 @@ EQUIPMENT_MENU = "gear:open"
 TIMEZONE = "tz:regions"
 INVITE = "invite:open"
 ISSUE_INVITE = "invite:issue"
+ISSUE_GROUP_INVITE = "invite:group"
 DELETE = "delete:open"
 ERASE = "delete:erase"
 
