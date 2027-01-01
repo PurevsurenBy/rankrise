@@ -5,15 +5,17 @@ import pytest
 
 from rankrise.quests.application.tasks import AssignedTasks
 from rankrise.quests.domain.assignment import (
-    MAX_EXCLUSIONS,
     assign_tasks,
-    current_targets,
+    available_tasks,
+    exclusions_among,
+    max_exclusions,
     week_start,
 )
-from rankrise.quests.domain.catalog import ACTIVE_TASKS
+from rankrise.quests.domain.catalog import ACTIVE_TASKS, EQUIPMENT
 
 MONDAY = date(2026, 12, 28)  # its week runs into the new year
-TARGETS = current_targets()
+BASIC = available_tasks(())  # what everybody can get
+TARGETS = {task.key: task.target for task in BASIC}
 
 
 def test_the_set_lasts_from_monday_to_sunday() -> None:
@@ -28,10 +30,10 @@ def test_sets_differ_between_weeks_and_players() -> None:
 
 
 def test_every_allowed_set_of_exclusions_leaves_a_full_and_balanced_quest() -> None:
-    for count in range(MAX_EXCLUSIONS + 1):
-        for excluded in combinations(ACTIVE_TASKS, count):
+    for count in range(max_exclusions(BASIC) + 1):
+        for excluded in combinations(BASIC, count):
             tasks = assign_tasks(7, MONDAY, TARGETS, excluded)
-            allowed = [task for task in ACTIVE_TASKS if task not in excluded]
+            allowed = [task for task in BASIC if task not in excluded]
             assert len(set(tasks)) == 4
             assert not set(tasks) & set(excluded)
             assert any(t.physical for t in tasks) == any(t.physical for t in allowed)
@@ -44,13 +46,13 @@ def test_every_task_gets_its_turn() -> None:
         for n in range(30)
         for task in assign_tasks(1, MONDAY + timedelta(weeks=n), TARGETS, ())
     }
-    assert seen == set(ACTIVE_TASKS)
+    assert seen == set(BASIC)
 
 
 def test_excluding_an_unassigned_task_changes_nothing() -> None:
     for user_id in range(1, 50):
         tasks = assign_tasks(user_id, MONDAY, TARGETS, ())
-        for other in set(ACTIVE_TASKS) - set(tasks):
+        for other in set(BASIC) - set(tasks):
             assert assign_tasks(user_id, MONDAY, TARGETS, (other,)) == tasks
 
 
@@ -61,7 +63,7 @@ def test_a_week_is_made_of_the_tasks_and_targets_it_began_with() -> None:
         ("water", 6),
     ]
     # A task counts as excluded even if its target has changed since.
-    [walk] = [task for task in ACTIVE_TASKS if task.key == "walk"]
+    [walk] = [task for task in BASIC if task.key == "walk"]
     assert walk.target != 10
     kept = assign_tasks(1, MONDAY, {"walk": 10, "water": 6}, (walk,))
     assert [task.key for task in kept] == ["water"]
@@ -72,10 +74,30 @@ def test_a_week_starts_on_monday() -> None:
     assert week_start(MONDAY + timedelta(days=7)) == MONDAY + timedelta(days=7)
 
 
+def test_equipment_adds_tasks() -> None:
+    assert not any(task.equipment for task in BASIC)
+    added = set(available_tasks(["pull_up_bar"])) - set(BASIC)
+    assert {task.key for task in added} == {"pull_ups", "dead_hang"}
+    assert available_tasks([item.key for item in EQUIPMENT]) == ACTIVE_TASKS
+
+
+def test_without_the_equipment_there_are_still_enough_tasks() -> None:
+    everything = available_tasks([item.key for item in EQUIPMENT])
+    calm = [task for task in everything if not task.physical]
+    bodyweight = [task for task in BASIC if task.physical]
+    # Allowed with all the equipment, but without it nothing would be left.
+    excluded = {task.key for task in (*calm, *bodyweight)}
+    assert len(excluded) == len(BASIC) <= max_exclusions(everything)
+    assert exclusions_among(everything, excluded) == BASIC
+    assert exclusions_among(BASIC, excluded) == tuple(bodyweight)
+    # While there is room, other tasks count too.
+    assert {task.key for task in exclusions_among(BASIC, {"walk", "water"})} == {"walk", "water"}
+
+
 async def test_too_many_exclusions_are_refused() -> None:
-    class Unused:
+    class Nothing:
         async def load(self, user_id: int, monday: date | None = None) -> None:
-            raise NotImplementedError
+            return None
 
         async def save(self, user_id: int, task_keys: object) -> None:
             raise NotImplementedError
@@ -87,4 +109,4 @@ async def test_too_many_exclusions_are_refused() -> None:
             raise NotImplementedError
 
     with pytest.raises(ValueError, match="at most 8"):
-        await AssignedTasks(Unused(), Unused(), Unused()).exclude(1, ACTIVE_TASKS[:9])
+        await AssignedTasks(Nothing(), Nothing(), Nothing(), Nothing()).exclude(1, BASIC[:9])

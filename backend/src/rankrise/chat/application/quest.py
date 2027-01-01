@@ -3,39 +3,32 @@ from datetime import date
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
-from rankrise.chat.application.navigation import (
-    LIMITS,
-    MAIN,
-    PENALTY,
-    QUEST,
-    SETTINGS,
-    TIMEZONE,
-    back,
-)
+from rankrise.chat.application.navigation import LIMITS, MAIN, PENALTY, QUEST, back
 from rankrise.chat.application.region import ask_region
+from rankrise.chat.application.setup import (
+    FULL,
+    SAVE,
+    AssignedTasksPort,
+    decode_tasks,
+    limits_menu,
+    next_step,
+    parent_of_limits,
+    task_rows,
+)
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import (
     MAX_PER_ROW,
     Button,
     Reply,
     Rows,
-    in_pages,
-    in_pairs,
     in_rows,
     shortened,
 )
 from rankrise.game.api import Level, Lost, Reached, Settlement, TaskResult
 from rankrise.identity.api import PlatformAccount, Player
 from rankrise.platform.clock import Clock
-from rankrise.quests.api import ACTIVE_TASKS, CATALOG, MAX_EXCLUSIONS, Task, TaskProgress
+from rankrise.quests.api import Task, TaskProgress, max_exclusions
 
-LIMIT_PREFIX = "limit:"
-# limit:toggle:<page>:<marks> shows a page with these marks, for a tap on a task and for
-# turning the page. limit:full:<page>:<marks> also says that there is no room for another.
-# Buttons sent before there were pages have no <page>; they lead to the first.
-TOGGLE = "limit:toggle:"
-FULL = "limit:full:"
-SAVE = "limit:save:"
 # log:<day>:<task> opens a task, and log:<day>:<task>:fix its totals to correct a mistake.
 # log:<day>:<task>:<shown>:<total> records a total. A button counts only while the total is
 # still the one it was shown with, so a double tap on "+5" does not add 10. The day keeps a
@@ -46,12 +39,6 @@ FIX = "fix"
 
 class FindPlayerPort(Protocol):
     async def find(self, account: PlatformAccount) -> Player | None: ...
-
-
-class AssignedTasksPort(Protocol):
-    async def exclusions(self, user_id: int) -> tuple[Task, ...] | None: ...
-
-    async def exclude(self, user_id: int, tasks: Collection[Task]) -> None: ...
 
 
 class QuestLogPort(Protocol):
@@ -70,55 +57,6 @@ class ScoresPort(Protocol):
     ) -> Settlement: ...
 
 
-# The unsaved marks travel inside the buttons, as one bit per task id. So the bot
-# keeps no state between taps, and a restart does not lose a half-made choice.
-def _encode(tasks: Collection[Task]) -> int:
-    return sum(1 << task.id for task in tasks)
-
-
-def _decode(text: str) -> tuple[Task, ...] | None:
-    if not text.isdecimal() or int(text) & ~_encode(CATALOG):
-        return None
-    # A button sent before a task was retired may still carry its mark.
-    return tuple(task for task in ACTIVE_TASKS if int(text) >> task.id & 1)
-
-
-def _task_rows(buttons: Sequence[Button]) -> Rows:
-    # Long names would be cut off in half a row.
-    wide = [button for button in buttons if len(button.label) > 22]
-    return (
-        *in_pairs([button for button in buttons if button not in wide]),
-        *((button,) for button in wide),
-    )
-
-
-def limit_buttons(excluded: Collection[Task] = (), parent: str = TIMEZONE, page: int = 0) -> Rows:
-    """A page of tasks, crossed out if the player cannot do them, and a confirm button.
-
-    In onboarding, the way back leads to the step before: the region.
-    """
-    marks = _encode(excluded)
-
-    def toggle(task: Task) -> Button:
-        if task in excluded:
-            return Button(f"✕ {task.name}", f"{TOGGLE}{page}:{_encode({*excluded} - {task})}")
-        if len(excluded) >= MAX_EXCLUSIONS:
-            return Button(f"▢ {task.name}", f"{FULL}{page}:{marks}")
-        return Button(f"▢ {task.name}", f"{TOGGLE}{page}:{_encode({*excluded, task})}")
-
-    pages = in_pages(_task_rows([toggle(task) for task in ACTIVE_TASKS]))
-    # After the last page comes the first, so one button reaches them all.
-    more = Button("More ›", f"{TOGGLE}{(page + 1) % len(pages)}:{marks}")
-    return (*pages[page % len(pages)], (back(parent), Button("Confirm", f"{SAVE}{marks}"), more))
-
-
-def ask_limits(
-    excluded: Collection[Task] = (), parent: str = TIMEZONE, page: int = 0, *, full: bool = False
-) -> Reply:
-    text = voice.state_limits([task.name for task in excluded], MAX_EXCLUSIONS, full=full)
-    return Reply(text, limit_buttons(excluded, parent, page))
-
-
 def task_action(item: TaskProgress, day: date) -> str:
     return f"{LOG_PREFIX}{day}:{item.task.key}"
 
@@ -129,7 +67,7 @@ def _record_action(item: TaskProgress, opens: str, total: int) -> str:
 
 def quest_buttons(quest: Sequence[TaskProgress], day: date, *, penalty: bool = False) -> Rows:
     """One button per task, with a ✓ once it is complete."""
-    tasks = _task_rows(
+    tasks = task_rows(
         [
             Button(
                 f"✓ {item.task.name}" if item.complete else item.task.name,
@@ -223,10 +161,6 @@ class QuestMenu:
         self._penalties = penalties
         self._clock = clock
 
-    async def is_ready(self, player: Player) -> bool:
-        """Whether the player has said what they cannot do."""
-        return await self._tasks.exclusions(player.user_id) is not None
-
     async def show(self, account: PlatformAccount) -> Reply | None:
         """The current quest, or what onboarding still needs. None to stay silent (not a player)."""
         player = await self._players.find(account)
@@ -254,8 +188,9 @@ class QuestMenu:
         if action == LIMITS:
             return await self._limits(player)
         rest, _, marks = action.rpartition(":")
-        excluded = _decode(marks)
-        if excluded is None or len(excluded) > MAX_EXCLUSIONS:
+        excluded = decode_tasks(marks)
+        available = await self._tasks.available(player.user_id)
+        if excluded is None or len(excluded) > max_exclusions(available):
             return None
         if action.startswith(SAVE):
             await self._tasks.exclude(player.user_id, excluded)
@@ -319,7 +254,7 @@ class QuestMenu:
         today = local_day(player, self._clock)
         quest = await self._log.on(player.user_id, today)
         if quest is None:
-            return ask_limits()
+            return (await next_step(self._tasks, player.user_id)).reply
         # Settling here too repairs XP that a crash right after recording left behind.
         settlement = await self._settle(player, today, quest)
         penalty = None if settlement.covered else await self._penalties.on(player.user_id, today)
@@ -343,6 +278,9 @@ class QuestMenu:
         full: bool = False,
     ) -> Reply:
         """The limits menu with the unsaved marks, or with the saved ones."""
-        saved = await self._tasks.exclusions(player.user_id)
-        parent = TIMEZONE if saved is None else SETTINGS
-        return ask_limits((saved or ()) if marked is None else marked, parent, page, full=full)
+        available = await self._tasks.available(player.user_id)
+        if marked is None:
+            marked = await self._tasks.exclusions(player.user_id) or ()
+        marked = [task for task in available if task in marked]
+        parent = await parent_of_limits(self._tasks, player.user_id)
+        return limits_menu(available, marked, parent, page, full=full)

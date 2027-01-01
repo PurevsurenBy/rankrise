@@ -8,7 +8,15 @@ from rankrise.identity.adapters.orm import UserRow
 from rankrise.platform import db
 from rankrise.platform.clock import SystemClock
 from rankrise.quests.adapters.repository import SqlWeekRepository
-from rankrise.quests.api import ACTIVE_TASKS, build_assigned_tasks
+from rankrise.quests.api import (
+    EQUIPMENT,
+    build_assigned_tasks,
+    build_end_of_day,
+    build_penalty_quests,
+)
+from rankrise.quests.domain.assignment import available_tasks
+
+BASIC = available_tasks(())
 
 
 async def test_saving_replacing_and_deleting_exclusions(engine: AsyncEngine) -> None:
@@ -34,8 +42,8 @@ async def test_saving_replacing_and_deleting_exclusions(engine: AsyncEngine) -> 
     await tasks.exclude(user.id, ())  # marked by mistake: the same tasks come back
     assert await tasks.on(user.id, today) == before
 
-    await tasks.exclude(user.id, ACTIVE_TASKS[3::-1])
-    assert await tasks.exclusions(user.id) == ACTIVE_TASKS[:4]
+    await tasks.exclude(user.id, BASIC[3::-1])
+    assert await tasks.exclusions(user.id) == BASIC[:4]
 
     async with sessions() as session, session.begin():
         await session.execute(delete(UserRow).where(UserRow.id == user.id))
@@ -64,6 +72,66 @@ async def test_a_change_of_the_catalog_waits_for_the_next_week(engine: AsyncEngi
         assert {task.key: task.target for task in week or ()} == began_with
     following = await tasks.on(user.id, monday + timedelta(days=7))
     assert following is not None
-    assert set(following) <= set(ACTIVE_TASKS)
+    assert set(following) <= set(BASIC)
     saved = await weeks.load(user.id, monday + timedelta(days=7))
-    assert saved == {task.key: task.target for task in ACTIVE_TASKS}
+    assert saved == {task.key: task.target for task in BASIC}
+
+
+async def test_equipment_brings_its_tasks_with_the_next_week(engine: AsyncEngine) -> None:
+    sessions = db.create_session_factory(engine)
+    scores = build_scores(sessions)
+    tasks, penalties = (
+        build_assigned_tasks(sessions, scores),
+        build_penalty_quests(sessions, scores),
+    )
+    async with sessions() as session, session.begin():
+        user = UserRow(display_name="Test", timezone="UTC", created_at=SystemClock().now())
+        session.add(user)
+    monday, week = date(2026, 12, 21), timedelta(days=7)
+    # Only pull-ups and dead hangs are left as physical tasks, so every quest has one of them.
+    bodyweight = [task for task in BASIC if task.physical]
+    [bar] = [item for item in EQUIPMENT if item.key == "pull_up_bar"]
+    assert await tasks.equipment(user.id) is None
+    await tasks.equip(user.id, [])
+    assert await tasks.equipment(user.id) == ()
+    await tasks.exclude(user.id, bodyweight)
+    before = await tasks.on(user.id, monday)
+    assert before is not None
+    assert not any(task.physical for task in before)
+
+    await tasks.equip(user.id, [bar])
+    assert await tasks.equipment(user.id) == (bar,)
+    assert await tasks.exclusions(user.id) == tuple(bodyweight)
+    assert await tasks.on(user.id, monday + timedelta(days=6)) == before
+    after = await tasks.on(user.id, monday + week)
+    assert after is not None
+    [exercise] = [task for task in after if task.physical]
+    assert exercise.equipment == bar.key
+
+    # A missed day brings a Penalty Quest with the bar. Without the bar, both change at once.
+    end_of_day = build_end_of_day(sessions, scores)
+    today = monday + week + timedelta(days=2)
+    await end_of_day.close_until(user.id, monday + week)
+    await end_of_day.close_until(user.id, today)
+    penalty = await penalties.on(user.id, today)
+    assert penalty is not None
+    assert penalty.task.equipment == bar.key
+    await tasks.equip(user.id, [])
+    penalty, quest = await penalties.on(user.id, today), await tasks.on(user.id, today)
+    assert penalty is not None
+    assert not penalty.task.physical
+    assert quest is not None
+    assert len(quest) == 4
+    assert not any(task.equipment for task in quest)
+
+    # With more equipment they can exclude more, even every task this week is made of.
+    await tasks.equip(user.id, EQUIPMENT)
+    await tasks.exclude(user.id, BASIC)
+    first_week = await tasks.on(user.id, monday)
+    assert first_week is not None
+    assert len(first_week) == 4
+    assert not any(task.physical for task in first_week)
+
+    async with sessions() as session, session.begin():
+        await session.execute(delete(UserRow).where(UserRow.id == user.id))
+    assert await tasks.equipment(user.id) is None

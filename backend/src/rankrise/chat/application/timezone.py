@@ -1,9 +1,9 @@
 from typing import Protocol
 
 from rankrise.chat.application.navigation import TIMEZONE, back
-from rankrise.chat.application.quest import QuestMenu, limit_buttons
 from rankrise.chat.application.region import REGION, ask_region
 from rankrise.chat.application.settings import SettingsMenu
+from rankrise.chat.application.setup import AssignedTasksPort, equipment_step, is_ready
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Button, Reply, in_pages, in_pairs
 from rankrise.chat.domain.timezones import REGIONS, cities_by_time, find_city
@@ -26,13 +26,13 @@ class TimezoneMenu:
     def __init__(
         self,
         settings: PlayerSettingsPort,
-        quest: QuestMenu,
+        tasks: AssignedTasksPort,
         settings_menu: SettingsMenu,
         clock: Clock,
     ) -> None:
         self._settings = settings
         self._settings_menu = settings_menu
-        self._quest = quest
+        self._tasks = tasks
         self._clock = clock
 
     async def open(self, account: PlatformAccount) -> Reply | None:
@@ -76,8 +76,10 @@ class TimezoneMenu:
         player = await self._settings.set_timezone(account, city.timezone)
         if player is None:
             return None
-        if await self._quest.is_ready(player):
+        if await is_ready(self._tasks, player.user_id):
             return await self._settings_menu.show(account, voice.timezone_set(city.name))
-        # Onboarding goes straight on to the player's limits.
-        text = voice.limits_after_timezone(city.name, city.local_time(self._clock.now()))
-        return Reply(text, limit_buttons())
+        # Onboarding goes straight on to the player's equipment.
+        step = await equipment_step(self._tasks, player.user_id)
+        local_time = city.local_time(self._clock.now())
+        text = voice.next_after_timezone(city.name, local_time, step.instruction)
+        return Reply(text, step.reply.rows)

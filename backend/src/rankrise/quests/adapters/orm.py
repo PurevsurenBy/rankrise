@@ -18,6 +18,17 @@ class TaskExclusionsRow(Base):
     task_keys: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
 
 
+class PlayerEquipmentRow(Base):
+    """What a player has at home. An empty list means they were asked and have nothing."""
+
+    __tablename__ = "player_equipment"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    equipment_keys: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
+
+
 class WeeklyTasksRow(Base):
     """The tasks a player's week can be made of, with their base targets, as it began."""
 

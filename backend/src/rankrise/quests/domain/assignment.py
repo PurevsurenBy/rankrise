@@ -8,7 +8,6 @@ from datetime import date, timedelta
 from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG, Task
 
 DAILY_TASK_COUNT = 4
-MAX_EXCLUSIONS = 8  # room for every physical task, e.g. for an injured player
 
 
 def week_start(day: date) -> date:
@@ -16,9 +15,28 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def current_targets() -> dict[str, int]:
-    """What a week that begins now can be made of: the base target per task key."""
-    return {task.key: task.target for task in ACTIVE_TASKS}
+def available_tasks(
+    equipment: Collection[str], tasks: Collection[Task] = ACTIVE_TASKS
+) -> tuple[Task, ...]:
+    """The tasks for a player who has this equipment, by key. Most tasks need none."""
+    return tuple(task for task in tasks if task.equipment is None or task.equipment in equipment)
+
+
+def max_exclusions(available: Collection[Task]) -> int:
+    """Room for every physical task, e.g. for an injured player."""
+    return sum(task.physical for task in available)
+
+
+def exclusions_among(available: Collection[Task], keys: Collection[str]) -> tuple[Task, ...]:
+    """The tasks a player excluded, of those available to them.
+
+    They may have excluded more when they had more to choose from. Every physical one
+    counts, because there is always room for those; others only while there is room left.
+    So there are always enough tasks left for a quest.
+    """
+    excluded = [task for task in available if task.key in keys]
+    first = sorted(excluded, key=lambda task: not task.physical)[: max_exclusions(available)]
+    return tuple(task for task in excluded if task in first)
 
 
 def assign_tasks(

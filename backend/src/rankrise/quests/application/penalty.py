@@ -54,10 +54,10 @@ class PenaltyQuests:
         penalty = await self._repository.load(user_id, day)
         if penalty is None:
             return None
-        excluded = await self._tasks.exclusions(user_id) or ()
-        if not penalty.progress.complete and penalty.task_key in {task.key for task in excluded}:
-            # Excluded since it was issued, e.g. after an injury: give another one.
-            penalty = pick_penalty(await self._tasks.on(user_id, day) or (), excluded)
+        ruled_out = await self._tasks.ruled_out(user_id)
+        if not penalty.progress.complete and penalty.task_key in {task.key for task in ruled_out}:
+            # Ruled out since it was issued, e.g. after an injury: give another one.
+            penalty = pick_penalty(await self._tasks.on(user_id, day) or (), ruled_out)
             await self._repository.replace(user_id, day, penalty)
         return penalty.progress
 
@@ -108,6 +108,6 @@ class EndOfDay:
             return closed
         assigned = await self._tasks.on(user_id, today)
         if assigned is not None:
-            excluded = await self._tasks.exclusions(user_id) or ()
-            await self._repository.issue(user_id, today, pick_penalty(assigned, excluded))
+            ruled_out = await self._tasks.ruled_out(user_id)
+            await self._repository.issue(user_id, today, pick_penalty(assigned, ruled_out))
         return closed

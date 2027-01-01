@@ -1,7 +1,7 @@
 """Commands through the real dispatcher, outbound calls captured."""
 
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -18,6 +18,7 @@ from rankrise.chat.api import (
     BuildInfo,
     Commands,
     DeleteMenu,
+    EquipmentMenu,
     InviteMenu,
     MainMenu,
     PenaltyMenu,
@@ -47,10 +48,11 @@ from rankrise.identity.api import (
     RegistrationResult,
 )
 from rankrise.platform.clock import FakeClock
-from rankrise.quests.api import ACTIVE_TASKS, CATALOG, Task, TaskProgress
+from rankrise.quests.api import CATALOG, EQUIPMENT, Task, TaskProgress
 from rankrise.quests.application.penalty import PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
+from rankrise.quests.domain.assignment import available_tasks
 from rankrise.quests.domain.penalty import ClosedDays, Penalty
 from tests.telegram_fakes import (
     RecordingSession,
@@ -133,6 +135,20 @@ class FakeExclusions:
 
     async def save(self, user_id: int, task_keys: Sequence[str]) -> None:
         self.keys[user_id] = task_keys
+
+
+class FakeEquipment:
+    """Players have nothing at home, unless a test says otherwise or has not asked them yet."""
+
+    def __init__(self, *, asked: bool = True) -> None:
+        self.keys: dict[int, Sequence[str]] = {}
+        self._default: Sequence[str] | None = [] if asked else None
+
+    async def load(self, user_id: int) -> Sequence[str] | None:
+        return self.keys.get(user_id, self._default)
+
+    async def save(self, user_id: int, equipment_keys: Sequence[str]) -> None:
+        self.keys[user_id] = equipment_keys
 
 
 class FakeWeeks:
@@ -286,7 +302,9 @@ class FakeDelete:
 
 def assigned_to(exclusions: FakeExclusions) -> AssignedTasks:
     """The tasks of players without any XP."""
-    return AssignedTasks(exclusions, FakeWeeks(), Scores(FakeAwards(), FakeRestDays()))
+    return AssignedTasks(
+        exclusions, FakeEquipment(), FakeWeeks(), Scores(FakeAwards(), FakeRestDays())
+    )
 
 
 def make_dispatcher(
@@ -294,6 +312,7 @@ def make_dispatcher(
     before_update: BeforeUpdate | None = None,
     delete: FakeDelete | None = None,
     exclusions: FakeExclusions | None = None,
+    equipment: FakeEquipment | None = None,
     progress: FakeProgress | None = None,
     clock: FakeClock | None = None,
     invites: FakeCreateInvite | None = None,
@@ -305,20 +324,23 @@ def make_dispatcher(
     clock = clock or FakeClock(NOW)
     awards, rest_days = awards or FakeAwards(), rest_days or FakeRestDays()
     scores = Scores(awards, rest_days)
-    tasks = AssignedTasks(exclusions or FakeExclusions(), FakeWeeks(), scores)
+    tasks = AssignedTasks(
+        exclusions or FakeExclusions(), equipment or FakeEquipment(), FakeWeeks(), scores
+    )
     penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
     log = QuestLog(tasks, progress or FakeProgress())
     quest = QuestMenu(settings, tasks, log, scores, penalty_quests, clock)
     invites = invites or FakeCreateInvite()
-    main_menu = MainMenu(settings, log, scores, penalty_quests, BUILD, clock)
+    main_menu = MainMenu(settings, tasks, log, scores, penalty_quests, BUILD, clock)
     settings_menu = SettingsMenu(settings, tasks, invites.allowed, clock)
     commands = Commands(
-        start=StartCommand(register, quest, main_menu, BUILD),
+        start=StartCommand(register, tasks, main_menu, BUILD),
         main=main_menu,
         settings=settings_menu,
         invite=InviteMenu(invites),
         delete=DeleteMenu(delete or FakeDelete()),
-        timezone=TimezoneMenu(settings, quest, settings_menu, clock),
+        timezone=TimezoneMenu(settings, tasks, settings_menu, clock),
+        equipment=EquipmentMenu(settings, tasks, settings_menu),
         quest=quest,
         penalty=PenaltyMenu(settings, penalty_quests, scores, clock),
         status=StatusMenu(settings, scores, clock),
@@ -522,8 +544,8 @@ async def test_onboarding_with_buttons_right_after_start(
     bot: Bot, session: RecordingSession
 ) -> None:
     register = FakeRegister()
-    exclusions = FakeExclusions()
-    dispatcher = make_dispatcher(register, exclusions=exclusions)
+    exclusions, equipment = FakeExclusions(), FakeEquipment(asked=False)
+    dispatcher = make_dispatcher(register, exclusions=exclusions, equipment=equipment)
 
     async def press(label: str) -> EditMessageText:
         return await tap(dispatcher, bot, session, label)
@@ -537,13 +559,23 @@ async def test_onboarding_with_buttons_right_after_start(
 
     assert "Timezone set: Ulaanbaatar. Local time 20:05." in (done.text or "")
     assert register.players[ADMIN].timezone == "Asia/Ulaanbaatar"
-    assert "Mark what you cannot do." in (done.text or "")
+    assert "Mark what you have at home." in (done.text or "")
 
-    # Coming back halfway continues with the limits.
+    # Coming back halfway continues with the equipment, and then with the limits.
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Mark what you have at home." in sent_texts(session)[-1][1]
+    await press("▢ Dumbbells")
+    limits = await press("Confirm")
+    assert equipment.keys == {1: ["dumbbells"]}
+    assert "Mark what you cannot do." in (limits.text or "")
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Mark what you cannot do." in sent_texts(session)[-1][1]
+    assert "✓ Dumbbells" in buttons(await press("« Back"))
+    assert "Asia" in buttons(await press("« Back"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     await press("▢ Push-ups")
     marked = await press("▢ Squats")
-    assert "Marked: 2 of up to 8." in (marked.text or "")
+    assert "Marked: 2 of up to 11." in (marked.text or "")
     assert "✕ Squats" in buttons(marked)
     assigned = await press("Confirm")
     text = assigned.text or ""
@@ -578,7 +610,7 @@ async def test_quest_and_limits_commands(bot: Bot, session: RecordingSession) ->
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
     assert "Daily Quest assigned." in sent_texts(session)[-1][1]
 
-    physical = [task for task in ACTIVE_TASKS if task.physical]
+    physical = [task for task in available_tasks([]) if task.physical]
     assert len(physical) == 8
     exclusions.keys[1] = [task.key for task in physical]
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/limits"))
@@ -763,7 +795,7 @@ async def test_quest_is_silent_for_strangers_and_bad_buttons(
     await dispatcher.feed_update(bot, button_update(STRANGER_ID, "limit:save:0"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     # More marks than allowed, a task that does not exist, and nonsense.
-    too_many = sum(1 << task.id for task in ACTIVE_TASKS[:9])
+    too_many = sum(1 << task.id for task in available_tasks([])[:9])
     for action in (f"limit:save:{too_many}", f"limit:save:{1 << 99}", "limit:toggle:x", "limit:"):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
 
@@ -841,7 +873,15 @@ async def test_nothing_comes_before_the_region(bot: Bot, session: RecordingSessi
         assert buttons_of_last(session) == regions
     day = NOW.date()
     menus = ("menu:main", "menu:settings", "limit:open", "tz:regions", "rest:open", "penalty:open")
-    for action in (*menus, "limit:save:0", "limit:toggle:1", "log:quest", f"log:{day}:walk:0:5"):
+    gear = ("gear:open", "gear:save:1")
+    for action in (
+        *menus,
+        *gear,
+        "limit:save:0",
+        "limit:toggle:1",
+        "log:quest",
+        f"log:{day}:walk:0:5",
+    ):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
         assert buttons_of_last(session) == regions
     await dispatcher.feed_update(bot, button_update(ADMIN_ID, "status:show"))
@@ -849,10 +889,13 @@ async def test_nothing_comes_before_the_region(bot: Bot, session: RecordingSessi
     assert exclusions.keys == {}
     assert progress.done == {}
 
-    # The region leads on to the limits, and those to the first quest.
+    # The region leads on to the equipment, then the limits, and those to the first quest.
     await tap(dispatcher, bot, session, "Europe")
-    assert "Mark what you cannot do." in (
+    assert "Mark what you have at home." in (
         (await tap(dispatcher, bot, session, "Berlin · 13:05")).text or ""
+    )
+    assert "Mark what you cannot do." in (
+        (await tap(dispatcher, bot, session, "Confirm")).text or ""
     )
     assert "Daily Quest assigned." in ((await tap(dispatcher, bot, session, "Confirm")).text or "")
 
@@ -925,6 +968,7 @@ async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: Recordin
         "Status": {},
         "Rest": {},
         "Settings": {
+            "Equipment": {},
             "Limits": {},
             "Timezone": {"Europe": {}},
             "Invite": {"Issue link": {}},
@@ -956,7 +1000,13 @@ async def test_only_admins_see_the_invite_button(bot: Bot, session: RecordingSes
     settings = session.requests[-1]
     assert isinstance(settings, EditMessageText)
     assert "Cannot do: nothing marked" in visible(settings.text)
-    assert list(buttons(settings)) == ["Limits", "Timezone", "Delete data", "« Back"]
+    assert list(buttons(settings)) == [
+        "Equipment",
+        "Limits",
+        "Timezone",
+        "Delete data",
+        "« Back",
+    ]
 
 
 async def test_menus_wait_for_the_limits(bot: Bot, session: RecordingSession) -> None:
@@ -964,10 +1014,55 @@ async def test_menus_wait_for_the_limits(bot: Bot, session: RecordingSession) ->
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     for action in ("menu:main", "menu:settings"):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
-        assert buttons_of_last(session)["« Back"] == "tz:regions"  # the step before
+        assert buttons_of_last(session)["« Back"] == "gear:open"  # the step before
         assert "Confirm" in buttons_of_last(session)
         await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
         assert isinstance(session.requests[-1], AnswerCallbackQuery)
+
+
+async def test_equipment_is_marked_in_settings(bot: Bot, session: RecordingSession) -> None:
+    exclusions, equipment = FakeExclusions(), FakeEquipment(asked=False)
+    exclusions.keys[1] = []  # a player from before there was equipment is not held up
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, equipment=equipment
+    )
+
+    async def press(label: str) -> EditMessageText:
+        return await tap(dispatcher, bot, session, label)
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Equipment: none" in ((await press("Settings")).text or "")
+    menu = await press("Equipment")
+    assert {f"▢ {item.name}" for item in EQUIPMENT} <= buttons(menu).keys()
+    await press("« Back")
+    assert "▢ Pull-ups" not in await all_limits(press)
+
+    await press("Equipment")
+    for label in ("▢ Bike", "▢ Pull-up bar", "✓ Bike"):
+        marked = await press(label)
+    assert "Pull-up bar" in (marked.text or "")
+    assert equipment.keys == {}
+    saved = (await press("Confirm")).text or ""
+    assert "Equipment saved." in saved
+    assert "Equipment: Pull-up bar" in saved
+    assert equipment.keys == {1: ["pull_up_bar"]}
+    assert {"▢ Pull-ups", "▢ Dead hang"} <= await all_limits(press)
+
+    for action in ("gear:save:999", "gear:save:x", "gear:"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+        assert isinstance(session.requests[-1], AnswerCallbackQuery)
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, "gear:save:1"))
+    assert equipment.keys == {1: ["pull_up_bar"]}
+
+
+async def all_limits(press: Callable[[str], Awaitable[EditMessageText]]) -> set[str]:
+    """Every button on the pages of Limits, opened from Settings and closed again."""
+    first = page = buttons(await press("Limits"))
+    names = set(first)
+    while (page := buttons(await press("More ›"))).keys() != first.keys():
+        names |= page.keys()
+    await press("« Back")
+    return names
 
 
 async def test_every_city_and_task_is_on_some_page(bot: Bot, session: RecordingSession) -> None:
@@ -987,12 +1082,13 @@ async def test_every_city_and_task_is_on_some_page(bot: Bot, session: RecordingS
         await tap(dispatcher, bot, session, "« Back")
 
     await tap(dispatcher, bot, session, "Europe")
-    first = buttons(await tap(dispatcher, bot, session, "Berlin · 13:05"))
+    await tap(dispatcher, bot, session, "Berlin · 13:05")
+    first = buttons(await tap(dispatcher, bot, session, "Confirm"))
     names, page = set(first), first
     while (page := buttons(await tap(dispatcher, bot, session, "More ›"))).keys() != first.keys():
         assert not names >= page.keys()  # always something new, until the first page again
         names |= page.keys()
-    assert {f"▢ {task.name}" for task in ACTIVE_TASKS} <= names
+    assert {f"▢ {task.name}" for task in available_tasks([])} == {n for n in names if n[0] == "▢"}
 
 
 async def test_marks_survive_turning_the_page(bot: Bot, session: RecordingSession) -> None:

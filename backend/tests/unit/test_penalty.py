@@ -1,5 +1,5 @@
-from rankrise.quests.domain.assignment import MAX_EXCLUSIONS
-from rankrise.quests.domain.catalog import ACTIVE_TASKS, CATALOG
+from rankrise.quests.domain.assignment import available_tasks, max_exclusions
+from rankrise.quests.domain.catalog import CATALOG, EQUIPMENT
 from rankrise.quests.domain.penalty import Penalty, pick_penalty
 
 TASKS = {task.key: task for task in CATALOG}
@@ -13,9 +13,11 @@ def test_the_easiest_assigned_task_is_picked() -> None:
 
 
 def test_there_is_always_a_task_to_pick() -> None:
-    assert len([task for task in ACTIVE_TASKS if task.penalty is not None]) > MAX_EXCLUSIONS
+    for equipment in ([], [item.key for item in EQUIPMENT]):
+        available = available_tasks(equipment)
+        assert sum(task.penalty is not None for task in available) > max_exclusions(available)
     # Water makes no sense twice a day, so the penalty comes from what is not excluded.
-    excluded = [task for task in ACTIVE_TASKS if task.physical]
+    excluded = [task for task in CATALOG if task.physical]
     assert pick_penalty([TASKS["water"]], excluded) == Penalty("breathing", 5)
 
 

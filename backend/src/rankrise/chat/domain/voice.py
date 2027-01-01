@@ -31,6 +31,8 @@ HEADER = _header("SYSTEM")
 DAILY_QUEST = _header("DAILY QUEST")
 PENALTY_QUEST = _header("PENALTY QUEST", DUE)
 CHOOSE_REGION = "Your day runs on your local time. Select your region."
+STATE_EQUIPMENT = "Some tasks need equipment. Mark what you have at home."
+EQUIPMENT_SAVED = "Equipment saved."
 STATE_LIMITS = "The System assigns your Daily Quest. Mark what you cannot do."
 DAY_OVER = "That day is over. Nothing changed."
 QUEST_CHANGED = "That quest is over. Nothing recorded. This is the current one."
@@ -99,7 +101,11 @@ def main_menu(
 
 
 def settings(
-    timezone: str, local_time: datetime, excluded: Sequence[str], notice: str | None = None
+    timezone: str,
+    local_time: datetime,
+    equipment: Sequence[str],
+    excluded: Sequence[str],
+    notice: str | None = None,
 ) -> str:
     """`notice` is a finished line from this module."""
     return "\n".join(
@@ -110,10 +116,11 @@ def settings(
                 [
                     f"Timezone: {_bold(timezone)}",
                     f"Local time: {_bold(f'{local_time:%H:%M}')}",
+                    f"Equipment: {_bold(', '.join(equipment) or 'none')}",
                     f"Cannot do: {_bold(', '.join(excluded) or 'nothing marked')}",
                 ]
             ),
-            "<i>Changes take effect at once.</i>",
+            "<i>Changes take effect at once. Tasks for new equipment start on Monday.</i>",
         ]
     )
 
@@ -194,10 +201,20 @@ def timezone_set(city: str) -> str:
     return f"Timezone set: {_bold(city)}."
 
 
-def limits_after_timezone(city: str, local_time: datetime) -> str:
+def next_after_timezone(city: str, local_time: datetime, next_step: str) -> str:
     """The next step of onboarding, right after the first."""
     confirmation = f"{timezone_set(city)} Local time {_bold(f'{local_time:%H:%M}')}."
-    return "\n".join([HEADER, confirmation, STATE_LIMITS])
+    return "\n".join([HEADER, confirmation, next_step])
+
+
+def state_equipment(owned: Sequence[str]) -> str:
+    """Names what is marked, because some may be on another page."""
+    lines = [_header("EQUIPMENT"), STATE_EQUIPMENT]
+    if owned:
+        lines.append(_quote([escape(", ".join(owned))]))
+    else:
+        lines.append("<i>Nothing at home? Confirm without a mark.</i>")
+    return "\n".join(lines)
 
 
 def state_limits(excluded: Sequence[str], allowed: int, *, full: bool = False) -> str:

@@ -99,9 +99,12 @@ Import rules, enforced by import-linter in CI:
   from it; a test checks this.
 - `task_exclusions` (M2c): the catalog tasks each player cannot do (`user_id`,
   `task_keys`), one row per player. The catalog is a file, `quests/tasks.toml`.
+- `player_equipment` (M5b): what each player has at home (`user_id`, `equipment_keys`).
+  Tasks that need equipment only go to players who have it. No row means the player was
+  not asked yet, and counts as having nothing.
 - `weekly_tasks` (M5a): the tasks a player's week can be made of, with their base targets
   (`user_id`, `monday`, `targets`), copied from the catalog when the week is first needed.
-  So a change of the catalog waits for the next week. The four assigned tasks and their
+  So a change of the catalog, or new equipment, waits for the next week. The four assigned tasks and their
   targets, which grow with the rank, are calculated from it.
 - `task_progress` (M3a): each player's total per task and local day (`user_id`, `day`,
   `task_key`, `done`). A "+5" button carries the total it was shown with and

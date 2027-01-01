@@ -14,9 +14,38 @@
 # step       Progress is recorded in multiples of this. Default 1.
 # ceiling    The target never grows beyond this.
 # physical   true if the body does the work. Every quest has at least one, if possible.
+# equipment  What the player needs at home, one of the keys below. Leave it out if nothing.
 # penalty    Lets the task be a Penalty Quest. The lowest number, the easiest, comes first.
 #            Leave it out if doing the task twice a day makes no sense.
 # retired    true to stop giving the task out. Never delete a task: old records need it.
+
+# Equipment players may have at home. The same rules hold for [equipment.key], id and name.
+
+[equipment.dumbbells]
+id = 0
+name = "Dumbbells"
+
+[equipment.kettlebell]
+id = 1
+name = "Kettlebell"
+
+[equipment.pull_up_bar]
+id = 2
+name = "Pull-up bar"
+
+[equipment.resistance_band]
+id = 3
+name = "Resistance band"
+
+[equipment.jump_rope]
+id = 4
+name = "Jump rope"
+
+[equipment.bike]
+id = 5
+name = "Bike"
+
+# Tasks.
 
 [push_ups]
 id = 0
@@ -69,6 +98,94 @@ ceiling = 300
 physical = true
 penalty = 1
 
+[dumbbell_curls]
+id = 17
+name = "Dumbbell curls"
+stat = "strength"
+target = 20
+step = 5
+ceiling = 100
+physical = true
+equipment = "dumbbells"
+penalty = 3
+
+[dumbbell_rows]
+id = 18
+name = "Dumbbell rows"
+stat = "strength"
+target = 20
+step = 5
+ceiling = 100
+physical = true
+equipment = "dumbbells"
+penalty = 4
+
+[dumbbell_press]
+id = 19
+name = "Dumbbell press"
+stat = "strength"
+target = 20
+step = 5
+ceiling = 100
+physical = true
+equipment = "dumbbells"
+penalty = 4
+
+[kettlebell_swings]
+id = 20
+name = "Kettlebell swings"
+stat = "strength"
+target = 30
+step = 5
+ceiling = 150
+physical = true
+equipment = "kettlebell"
+penalty = 5
+
+[pull_ups]
+id = 21
+name = "Pull-ups"
+stat = "strength"
+target = 5
+ceiling = 30
+physical = true
+equipment = "pull_up_bar"
+penalty = 5
+
+[dead_hang]
+id = 22
+name = "Dead hang"
+stat = "strength"
+target = 20
+unit = "sec"
+step = 5
+ceiling = 120
+physical = true
+equipment = "pull_up_bar"
+penalty = 1
+
+[band_rows]
+id = 23
+name = "Band rows"
+stat = "strength"
+target = 20
+step = 5
+ceiling = 100
+physical = true
+equipment = "resistance_band"
+penalty = 3
+
+[band_pull_aparts]
+id = 24
+name = "Band pull-aparts"
+stat = "strength"
+target = 20
+step = 5
+ceiling = 100
+physical = true
+equipment = "resistance_band"
+penalty = 2
+
 [walk]
 id = 2
 name = "Walk"
@@ -101,6 +218,29 @@ step = 5
 ceiling = 30
 physical = true
 penalty = 8
+
+[jump_rope]
+id = 25
+name = "Jump rope"
+stat = "vitality"
+target = 5
+unit = "min"
+ceiling = 30
+physical = true
+equipment = "jump_rope"
+penalty = 6
+
+[cycling]
+id = 26
+name = "Cycling"
+stat = "vitality"
+target = 20
+unit = "min"
+step = 5
+ceiling = 120
+physical = true
+equipment = "bike"
+penalty = 10
 
 [water]
 id = 3
