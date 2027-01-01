@@ -778,7 +778,7 @@ async def test_leveling_up_and_status(bot: Bot, session: RecordingSession) -> No
 
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     quest = await assigned_to(exclusions).on(1, NOW.date()) or ()
-    other = next(task for task in quest if task.key != "walk")
+    other = next(task for task in quest if task.key not in ("walk", "water"))  # another stat
     progress.done[1, NOW.date()] = {other.key: other.target}
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/quest"))
 
