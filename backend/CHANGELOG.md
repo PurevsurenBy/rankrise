@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/PurevsurenBy/rankrise/compare/v0.26.0...v0.27.0) (2027-01-01)
+
+
+### Features
+
+* **quests:** give new tasks every day ([#70](https://github.com/PurevsurenBy/rankrise/issues/70)) ([715ad5a](https://github.com/PurevsurenBy/rankrise/commit/715ad5a145554a72795e554cc7323692f448d7a6))
+
 ## [0.26.0](https://github.com/PurevsurenBy/rankrise/compare/v0.25.0...v0.26.0) (2027-01-01)
 
 
