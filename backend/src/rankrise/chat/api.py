@@ -12,6 +12,7 @@ from rankrise.chat.adapters.telegram.reminders import (
 )
 from rankrise.chat.application.delete import DeleteMenu
 from rankrise.chat.application.equipment import EquipmentMenu
+from rankrise.chat.application.fitness import FitnessMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.penalty import PenaltyMenu
@@ -29,6 +30,7 @@ __all__ = [
     "Commands",
     "DeleteMenu",
     "EquipmentMenu",
+    "FitnessMenu",
     "InviteMenu",
     "MainMenu",
     "PenaltyMenu",

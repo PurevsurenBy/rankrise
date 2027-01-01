@@ -50,9 +50,13 @@ class Task:
         return f"{self.name} · {self.target} {self.unit}".rstrip()
 
     def at_rank(self, rank: int) -> Task:
-        """The task with the target of a rank, counted from 0. Rounded to the nearest step."""
-        grown = self.target * (100 + GROWTH_PER_RANK * rank)
-        steps = (2 * grown + 100 * self.step) // (200 * self.step)  # halves round up
+        """The task with the target of a rank, counted from 0."""
+        return self.scaled(100 + GROWTH_PER_RANK * rank)
+
+    def scaled(self, percent: int) -> Task:
+        """The task with this percentage of its target, rounded to the nearest step."""
+        scaled = self.target * percent
+        steps = (2 * scaled + 100 * self.step) // (200 * self.step)  # halves round up
         target = max(steps, 1) * self.step
         return replace(self, target=target if self.ceiling is None else min(target, self.ceiling))
 

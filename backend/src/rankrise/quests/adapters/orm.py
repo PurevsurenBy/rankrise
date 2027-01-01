@@ -29,6 +29,18 @@ class PlayerEquipmentRow(Base):
     equipment_keys: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
 
 
+class PlayerFitnessRow(Base):
+    """How fit a player says they are. No row means they were not asked yet."""
+
+    __tablename__ = "player_fitness"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    strength: Mapped[str] = mapped_column(String(16))
+    endurance: Mapped[str] = mapped_column(String(16))
+
+
 class WeeklyTasksRow(Base):
     """The tasks a player's week can be made of, with their base targets, as it began."""
 

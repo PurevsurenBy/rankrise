@@ -12,6 +12,7 @@ from aiogram.types import CallbackQuery, TelegramObject
 from rankrise.chat.adapters.telegram.handlers import (
     delete,
     equipment,
+    fitness,
     invite,
     menu,
     penalty,
@@ -24,6 +25,7 @@ from rankrise.chat.adapters.telegram.handlers import (
 from rankrise.chat.adapters.telegram.processed_updates import SkipDuplicatesMiddleware, UpdateLog
 from rankrise.chat.application.delete import DeleteMenu
 from rankrise.chat.application.equipment import EquipmentMenu
+from rankrise.chat.application.fitness import FitnessMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.penalty import PenaltyMenu
@@ -73,6 +75,7 @@ class Commands:
     delete: DeleteMenu
     timezone: TimezoneMenu
     equipment: EquipmentMenu
+    fitness: FitnessMenu
     quest: QuestMenu
     penalty: PenaltyMenu
     status: StatusMenu
@@ -91,6 +94,7 @@ def build_dispatcher(
         delete_menu=commands.delete,
         timezone_menu=commands.timezone,
         equipment_menu=commands.equipment,
+        fitness_menu=commands.fitness,
         quest_menu=commands.quest,
         penalty_menu=commands.penalty,
         status_menu=commands.status,
@@ -103,6 +107,7 @@ def build_dispatcher(
         delete.build_router(),
         timezone.build_router(),
         equipment.build_router(),
+        fitness.build_router(),
         quest.build_router(),
         penalty.build_router(),
         status.build_router(),

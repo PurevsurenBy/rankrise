@@ -1,12 +1,18 @@
-"""What decides which tasks a player can get: their equipment and their limits.
+"""What decides a player's tasks and targets: their equipment, fitness and limits.
 
-New players answer both after the region; later both are under Settings.
+New players answer these after the region; later they are all under Settings.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import NamedTuple, Protocol
 
-from rankrise.chat.application.navigation import EQUIPMENT_MENU, SETTINGS, TIMEZONE, back
+from rankrise.chat.application.navigation import (
+    EQUIPMENT_MENU,
+    FITNESS,
+    SETTINGS,
+    TIMEZONE,
+    back,
+)
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Button, Reply, Rows, in_pages, in_pairs
 from rankrise.quests.api import (
@@ -14,6 +20,8 @@ from rankrise.quests.api import (
     CATALOG,
     EQUIPMENT,
     Equipment,
+    Fitness,
+    FitnessLevel,
     Task,
     max_exclusions,
 )
@@ -29,12 +37,32 @@ SAVE = "limit:save:"
 EQUIPMENT_PREFIX = "gear:"
 TOGGLE_EQUIPMENT = "gear:toggle:"
 SAVE_EQUIPMENT = "gear:save:"
+# fit:strength:<level> leads to the second question, and fit:save:<strength>:<endurance>
+# answers both.
+FITNESS_PREFIX = "fit:"
+STRENGTH = "fit:strength:"
+SAVE_FITNESS = "fit:save:"
+
+PUSH_UPS = {
+    FitnessLevel.LOW: "Fewer than 10",
+    FitnessLevel.MEDIUM: "10 to 25",
+    FitnessLevel.HIGH: "More than 25",
+}
+RUNNING = {
+    FitnessLevel.LOW: "Less than 5 min",
+    FitnessLevel.MEDIUM: "5 to 20 min",
+    FitnessLevel.HIGH: "More than 20 min",
+}
 
 
 class AssignedTasksPort(Protocol):
     async def equipment(self, user_id: int) -> tuple[Equipment, ...] | None: ...
 
     async def equip(self, user_id: int, equipment: Collection[Equipment]) -> None: ...
+
+    async def fitness(self, user_id: int) -> Fitness | None: ...
+
+    async def set_fitness(self, user_id: int, fitness: Fitness) -> None: ...
 
     async def available(self, user_id: int) -> tuple[Task, ...]: ...
 
@@ -81,6 +109,24 @@ def equipment_menu(owned: Collection[Equipment], parent: str, page: int = 0) -> 
     items = in_pairs([toggle(item) for item in EQUIPMENT])
     rows = _menu(items, page, parent, SAVE_EQUIPMENT, TOGGLE_EQUIPMENT, _encode(owned))
     return Reply(voice.state_equipment([item.name for item in owned]), rows)
+
+
+def _answers(labels: Mapping[FitnessLevel, str], action: str, current: FitnessLevel | None) -> Rows:
+    return tuple(
+        (Button(f"✓ {label}" if level is current else label, f"{action}{level}"),)
+        for level, label in labels.items()
+    )
+
+
+def strength_question(saved: Fitness | None, parent: str) -> Reply:
+    answers = _answers(PUSH_UPS, STRENGTH, saved.strength if saved else None)
+    return Reply(voice.fitness_question(1, voice.ASK_STRENGTH), (*answers, (back(parent),)))
+
+
+def endurance_question(strength: FitnessLevel, saved: Fitness | None) -> Reply:
+    action = f"{SAVE_FITNESS}{strength}:"
+    answers = _answers(RUNNING, action, saved.endurance if saved else None)
+    return Reply(voice.fitness_question(2, voice.ASK_ENDURANCE), (*answers, (back(FITNESS),)))
 
 
 def limits_menu(
@@ -136,7 +182,9 @@ async def next_step(tasks: AssignedTasksPort, user_id: int) -> Step:
     """What a player who is not ready has to answer next, once the region is known."""
     if await tasks.equipment(user_id) is None:
         return await equipment_step(tasks, user_id)
-    return Step(voice.STATE_LIMITS, limits_menu(await tasks.available(user_id), (), EQUIPMENT_MENU))
+    if await tasks.fitness(user_id) is None:
+        return Step(voice.ASK_STRENGTH, strength_question(None, EQUIPMENT_MENU))
+    return Step(voice.STATE_LIMITS, limits_menu(await tasks.available(user_id), (), FITNESS))
 
 
 async def parent_of_equipment(tasks: AssignedTasksPort, user_id: int) -> str:
@@ -144,5 +192,9 @@ async def parent_of_equipment(tasks: AssignedTasksPort, user_id: int) -> str:
     return SETTINGS if await is_ready(tasks, user_id) else TIMEZONE
 
 
-async def parent_of_limits(tasks: AssignedTasksPort, user_id: int) -> str:
+async def parent_of_fitness(tasks: AssignedTasksPort, user_id: int) -> str:
     return SETTINGS if await is_ready(tasks, user_id) else EQUIPMENT_MENU
+
+
+async def parent_of_limits(tasks: AssignedTasksPort, user_id: int) -> str:
+    return SETTINGS if await is_ready(tasks, user_id) else FITNESS

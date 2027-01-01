@@ -14,8 +14,9 @@ in the morning.
 
 ## How it works
 
-1. **Set up in a minute.** Pick your region, mark the equipment you have at home and the
-   tasks you cannot do. It is all buttons, with nothing to type.
+1. **Set up in a minute.** Pick your region, mark the equipment you have at home, answer
+   two questions about your fitness and rule out the tasks you cannot do. It is all
+   buttons, with nothing to type.
 2. **Get your quest.** The System chooses four tasks that train different stats. They stay
    the same all week, so habits can form, and change every Monday.
 3. **Record progress** as you go, until midnight in your own timezone.
@@ -28,6 +29,7 @@ in the morning.
   walking to reading, deep work and meditation.
 - **Made for your home.** Dumbbells, a kettlebell, a pull-up bar, a resistance band, a jump
   rope or a bike unlock more tasks. You never get one that needs something you don't have.
+- **Made for your level.** Exercises start easier or harder, depending on how fit you are.
 - **Five stats:** Strength, Vitality, Intellect, Focus and Spirit.
 - **Room for real life.** Rest shields and sick mode protect your streak, and a task that
   hurts can be ruled out at any time.
@@ -41,8 +43,8 @@ Yes, while there are places left:
 This invite is for the first 30 players and ends on 1 April 2027. Rankrise is a hobby
 project that is still changing, so expect a few rough edges.
 
-The bot stores your Telegram name and ID, your timezone, your equipment, the tasks you
-cannot do, and your quest history with any rest or sick days. You can delete your data in
+The bot stores your Telegram name and ID, your timezone, your equipment, your fitness
+answers, the tasks you cannot do, and your quest history with any rest or sick days. You can delete your data in
 the bot at any time, under Settings. [Data retention](docs/data-retention.md) has the
 details, including how long backups are kept.
 

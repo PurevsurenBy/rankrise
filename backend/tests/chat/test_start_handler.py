@@ -19,6 +19,7 @@ from rankrise.chat.api import (
     Commands,
     DeleteMenu,
     EquipmentMenu,
+    FitnessMenu,
     InviteMenu,
     MainMenu,
     PenaltyMenu,
@@ -48,7 +49,14 @@ from rankrise.identity.api import (
     RegistrationResult,
 )
 from rankrise.platform.clock import FakeClock
-from rankrise.quests.api import CATALOG, EQUIPMENT, Task, TaskProgress
+from rankrise.quests.api import (
+    CATALOG,
+    EQUIPMENT,
+    Fitness,
+    FitnessLevel,
+    Task,
+    TaskProgress,
+)
 from rankrise.quests.application.penalty import PenaltyQuests
 from rankrise.quests.application.progress import QuestLog
 from rankrise.quests.application.tasks import AssignedTasks
@@ -150,6 +158,21 @@ class FakeEquipment:
 
     async def save(self, user_id: int, equipment_keys: Sequence[str]) -> None:
         self.keys[user_id] = equipment_keys
+
+
+class FakeFitness:
+    """Players are of medium fitness, unless a test says otherwise or has not asked them yet."""
+
+    def __init__(self, *, asked: bool = True) -> None:
+        self.saved: dict[int, Fitness] = {}
+        medium = Fitness(FitnessLevel.MEDIUM, FitnessLevel.MEDIUM)
+        self._default = medium if asked else None
+
+    async def load(self, user_id: int) -> Fitness | None:
+        return self.saved.get(user_id, self._default)
+
+    async def save(self, user_id: int, fitness: Fitness) -> None:
+        self.saved[user_id] = fitness
 
 
 class FakeWeeks:
@@ -304,7 +327,11 @@ class FakeDelete:
 def assigned_to(exclusions: FakeExclusions) -> AssignedTasks:
     """The tasks of players without any XP."""
     return AssignedTasks(
-        exclusions, FakeEquipment(), FakeWeeks(), Scores(FakeAwards(), FakeRestDays())
+        exclusions,
+        FakeEquipment(),
+        FakeFitness(),
+        FakeWeeks(),
+        Scores(FakeAwards(), FakeRestDays()),
     )
 
 
@@ -314,6 +341,7 @@ def make_dispatcher(
     delete: FakeDelete | None = None,
     exclusions: FakeExclusions | None = None,
     equipment: FakeEquipment | None = None,
+    fitness: FakeFitness | None = None,
     progress: FakeProgress | None = None,
     clock: FakeClock | None = None,
     invites: FakeCreateInvite | None = None,
@@ -326,7 +354,11 @@ def make_dispatcher(
     awards, rest_days = awards or FakeAwards(), rest_days or FakeRestDays()
     scores = Scores(awards, rest_days)
     tasks = AssignedTasks(
-        exclusions or FakeExclusions(), equipment or FakeEquipment(), FakeWeeks(), scores
+        exclusions or FakeExclusions(),
+        equipment or FakeEquipment(),
+        fitness or FakeFitness(),
+        FakeWeeks(),
+        scores,
     )
     penalty_quests = PenaltyQuests(tasks, penalties or FakePenalties())
     log = QuestLog(tasks, progress or FakeProgress())
@@ -342,6 +374,7 @@ def make_dispatcher(
         delete=DeleteMenu(delete or FakeDelete()),
         timezone=TimezoneMenu(settings, tasks, settings_menu, clock),
         equipment=EquipmentMenu(settings, tasks, settings_menu),
+        fitness=FitnessMenu(settings, tasks, settings_menu),
         quest=quest,
         penalty=PenaltyMenu(settings, penalty_quests, scores, clock),
         status=StatusMenu(settings, scores, clock),
@@ -555,7 +588,10 @@ async def test_onboarding_with_buttons_right_after_start(
 ) -> None:
     register = FakeRegister()
     exclusions, equipment = FakeExclusions(), FakeEquipment(asked=False)
-    dispatcher = make_dispatcher(register, exclusions=exclusions, equipment=equipment)
+    fitness = FakeFitness(asked=False)
+    dispatcher = make_dispatcher(
+        register, exclusions=exclusions, equipment=equipment, fitness=fitness
+    )
 
     async def press(label: str) -> EditMessageText:
         return await tap(dispatcher, bot, session, label)
@@ -571,15 +607,24 @@ async def test_onboarding_with_buttons_right_after_start(
     assert register.players[ADMIN].timezone == "Asia/Ulaanbaatar"
     assert "Mark what you have at home." in (done.text or "")
 
-    # Coming back halfway continues with the equipment, and then with the limits.
+    # Coming back halfway continues with the equipment, then the fitness, and then the limits.
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     assert "Mark what you have at home." in sent_texts(session)[-1][1]
     await press("▢ Dumbbells")
-    limits = await press("Confirm")
+    strength = await press("Confirm")
     assert equipment.keys == {1: ["dumbbells"]}
+    assert "How many push-ups can you do in a row?" in (strength.text or "")
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "How many push-ups can you do in a row?" in sent_texts(session)[-1][1]
+    endurance = await press("Fewer than 10")
+    assert "How long can you run without a break?" in (endurance.text or "")
+    assert fitness.saved == {}
+    limits = await press("5 to 20 min")
+    assert fitness.saved == {1: Fitness(FitnessLevel.LOW, FitnessLevel.MEDIUM)}
     assert "Mark what you cannot do." in (limits.text or "")
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     assert "Mark what you cannot do." in sent_texts(session)[-1][1]
+    assert "✓ Fewer than 10" in buttons(await press("« Back"))
     assert "✓ Dumbbells" in buttons(await press("« Back"))
     assert "Asia" in buttons(await press("« Back"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
@@ -883,7 +928,7 @@ async def test_nothing_comes_before_the_region(bot: Bot, session: RecordingSessi
         assert buttons_of_last(session) == regions
     day = NOW.date()
     menus = ("menu:main", "menu:settings", "limit:open", "tz:regions", "rest:open", "penalty:open")
-    gear = ("gear:open", "gear:save:1")
+    gear = ("gear:open", "gear:save:1", "fit:open", "fit:save:low:low")
     for action in (
         *menus,
         *gear,
@@ -979,6 +1024,7 @@ async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: Recordin
         "Rest": {},
         "Settings": {
             "Equipment": {},
+            "Fitness": {"Fewer than 10": {}},
             "Limits": {},
             "Timezone": {"Europe": {}},
             "Invite": {"Personal link": {}, "Group link": {}},
@@ -1012,6 +1058,7 @@ async def test_only_admins_see_the_invite_button(bot: Bot, session: RecordingSes
     assert "Cannot do: nothing marked" in visible(settings.text)
     assert list(buttons(settings)) == [
         "Equipment",
+        "Fitness",
         "Limits",
         "Timezone",
         "Delete data",
@@ -1024,7 +1071,7 @@ async def test_menus_wait_for_the_limits(bot: Bot, session: RecordingSession) ->
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
     for action in ("menu:main", "menu:settings"):
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
-        assert buttons_of_last(session)["« Back"] == "gear:open"  # the step before
+        assert buttons_of_last(session)["« Back"] == "fit:open"  # the step before
         assert "Confirm" in buttons_of_last(session)
         await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
         assert isinstance(session.requests[-1], AnswerCallbackQuery)
@@ -1063,6 +1110,36 @@ async def test_equipment_is_marked_in_settings(bot: Bot, session: RecordingSessi
         assert isinstance(session.requests[-1], AnswerCallbackQuery)
     await dispatcher.feed_update(bot, button_update(STRANGER_ID, "gear:save:1"))
     assert equipment.keys == {1: ["pull_up_bar"]}
+
+
+async def test_fitness_is_answered_in_settings(bot: Bot, session: RecordingSession) -> None:
+    exclusions, fitness = FakeExclusions(), FakeFitness(asked=False)
+    exclusions.keys[1] = []  # a player from before there were questions is not held up
+    dispatcher = make_dispatcher(
+        FakeRegister(region_set=True), exclusions=exclusions, fitness=fitness
+    )
+
+    async def press(label: str) -> EditMessageText:
+        return await tap(dispatcher, bot, session, label)
+
+    await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev"))
+    assert "Fitness: not set" in ((await press("Settings")).text or "")
+    assert not any("✓" in label for label in buttons(await press("Fitness")))
+    await press("More than 25")
+    saved = (await press("Less than 5 min")).text or ""
+    assert "Your new targets start on Monday." in saved
+    assert "Fitness: strength high, endurance low" in saved
+    assert fitness.saved == {1: Fitness(FitnessLevel.HIGH, FitnessLevel.LOW)}
+
+    # The answers so far are marked.
+    assert "✓ More than 25" in buttons(await press("Fitness"))
+    assert "✓ Less than 5 min" in buttons(await press("10 to 25"))
+
+    for action in ("fit:", "fit:save:low", "fit:save:low:top", "fit:strength:9", "fit:x:low:low"):
+        await dispatcher.feed_update(bot, button_update(ADMIN_ID, action))
+        assert isinstance(session.requests[-1], AnswerCallbackQuery)
+    await dispatcher.feed_update(bot, button_update(STRANGER_ID, "fit:save:low:low"))
+    assert fitness.saved == {1: Fitness(FitnessLevel.HIGH, FitnessLevel.LOW)}
 
 
 async def all_limits(press: Callable[[str], Awaitable[EditMessageText]]) -> set[str]:

@@ -2,7 +2,8 @@
 
 How long Rankrise keeps each kind of data, and how deletion works. Rankrise
 stores only what the game needs: a display name, a timezone, platform account IDs,
-the tasks a player cannot do, their equipment at home and game history. It does not store message contents beyond what a command needs.
+the tasks a player cannot do, their equipment at home, how fit they say they are and
+game history. It does not store message contents beyond what a command needs.
 
 ## Retention periods
 
@@ -11,7 +12,7 @@ the tasks a player cannot do, their equipment at home and game history. It does 
 | `processed_updates` (Telegram update IDs used to drop duplicates) | 7 days | Daily cleanup job |
 | Container logs | 14 days | Docker log rotation on the host |
 | Invite codes | Indefinitely | Not removed; they hold no personal data |
-| Equipment at home and the tasks a player cannot do | While the account exists | Removed by `/delete` |
+| Equipment at home, fitness answers and the tasks a player cannot do | While the account exists | Removed by `/delete` |
 | Quest, penalty and XP history, and the days covered by rest shields or sick mode | While the account exists | Removed by `/delete` |
 | Deletion tombstones (salted hashes) | 120 days | Daily cleanup job; they must outlive the backups |
 | Backups | 90 days | Cloudflare R2 lifecycle rule (see `plan.md`, Operations) |
@@ -21,7 +22,7 @@ the tasks a player cannot do, their equipment at home and game history. It does 
 A player can send `/delete` at any time. After a confirmation step:
 
 1. Every row belonging to the player is removed **immediately**: user, identities,
-   equipment, limits, quests, penalties, progress, XP, stats, rest and sick days.
+   equipment, fitness, limits, quests, penalties, progress, XP, stats, rest and sick days.
 2. A **salted hash** of each of their platform IDs (for example
    `sha256(DELETION_HASH_SALT + "telegram:" + external_id)`) is stored in
    `deletion_tombstones`, with the deletion time. The raw ID is not kept.
