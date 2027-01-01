@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/PurevsurenBy/rankrise/compare/v0.24.0...v0.25.0) (2027-01-01)
+
+
+### Features
+
+* **quests:** set exercise targets from two fitness questions ([#66](https://github.com/PurevsurenBy/rankrise/issues/66)) ([3a7c707](https://github.com/PurevsurenBy/rankrise/commit/3a7c7072b1bbc16d6c46b52d5483c20f1cde3a3d))
+
 ## [0.24.0](https://github.com/PurevsurenBy/rankrise/compare/v0.23.0...v0.24.0) (2027-01-01)
 
 
