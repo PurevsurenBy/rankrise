@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/PurevsurenBy/rankrise/compare/v0.25.0...v0.26.0) (2027-01-01)
+
+
+### Features
+
+* **quests:** give every quest two exercises and two calm tasks ([#68](https://github.com/PurevsurenBy/rankrise/issues/68)) ([20a91eb](https://github.com/PurevsurenBy/rankrise/commit/20a91eb7940a32d303b2fa5742a85d2e464c1f7d))
+
 ## [0.25.0](https://github.com/PurevsurenBy/rankrise/compare/v0.24.0...v0.25.0) (2027-01-01)
 
 
