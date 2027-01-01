@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/PurevsurenBy/rankrise/compare/v0.22.0...v0.23.0) (2027-01-01)
+
+
+### Features
+
+* **quests:** ask for home equipment and add tasks that use it ([#60](https://github.com/PurevsurenBy/rankrise/issues/60)) ([9eaa1be](https://github.com/PurevsurenBy/rankrise/commit/9eaa1be40867b6d77996fe65e746d5874f771da5))
+
 ## [0.22.0](https://github.com/PurevsurenBy/rankrise/compare/v0.21.0...v0.22.0) (2026-12-29)
 
 
