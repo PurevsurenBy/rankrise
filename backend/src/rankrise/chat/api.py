@@ -11,6 +11,7 @@ from rankrise.chat.adapters.telegram.reminders import (
     telegram_sender,
 )
 from rankrise.chat.application.delete import DeleteMenu
+from rankrise.chat.application.equipment import EquipmentMenu
 from rankrise.chat.application.invite import InviteMenu
 from rankrise.chat.application.menu import MainMenu
 from rankrise.chat.application.penalty import PenaltyMenu
@@ -27,6 +28,7 @@ __all__ = [
     "BuildInfo",
     "Commands",
     "DeleteMenu",
+    "EquipmentMenu",
     "InviteMenu",
     "MainMenu",
     "PenaltyMenu",

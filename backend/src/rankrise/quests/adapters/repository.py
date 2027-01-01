@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rankrise.quests.adapters.orm import (
     ClosedDaysRow,
     PenaltyQuestRow,
+    PlayerEquipmentRow,
     TaskExclusionsRow,
     TaskProgressRow,
     WeeklyTasksRow,
@@ -34,6 +35,25 @@ class SqlExclusionRepository:
                     index_elements=[TaskExclusionsRow.user_id],
                     set_={"task_keys": list(task_keys)},
                 )
+            )
+
+
+class SqlEquipmentRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def load(self, user_id: int) -> Sequence[str] | None:
+        async with self._session_factory() as session:
+            row = await session.get(PlayerEquipmentRow, user_id)
+            return None if row is None else row.equipment_keys
+
+    async def save(self, user_id: int, equipment_keys: Sequence[str]) -> None:
+        values = {"equipment_keys": list(equipment_keys)}
+        async with self._session_factory() as session, session.begin():
+            await session.execute(
+                insert(PlayerEquipmentRow)
+                .values(user_id=user_id, **values)
+                .on_conflict_do_update(index_elements=[PlayerEquipmentRow.user_id], set_=values)
             )
 
 

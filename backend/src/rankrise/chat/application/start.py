@@ -1,8 +1,8 @@
 from typing import Protocol
 
 from rankrise.chat.application.menu import MainMenu
-from rankrise.chat.application.quest import QuestMenu, limit_buttons
 from rankrise.chat.application.region import region_buttons
+from rankrise.chat.application.setup import AssignedTasksPort, is_ready, next_step
 from rankrise.chat.domain import voice
 from rankrise.chat.domain.reply import Reply, Rows
 from rankrise.identity.api import (
@@ -25,12 +25,12 @@ class StartCommand:
     def __init__(
         self,
         register: RegisterPlayerPort,
-        quest: QuestMenu,
+        tasks: AssignedTasksPort,
         main_menu: MainMenu,
         build: voice.BuildInfo,
     ) -> None:
         self._register = register
-        self._quest = quest
+        self._tasks = tasks
         self._main_menu = main_menu
         self._build = build
 
@@ -56,6 +56,7 @@ class StartCommand:
         """The first part still to do, or None once it is complete."""
         if not player.timezone_confirmed:
             return voice.CHOOSE_REGION, region_buttons()
-        if not await self._quest.is_ready(player):
-            return voice.STATE_LIMITS, limit_buttons()
-        return None
+        if await is_ready(self._tasks, player.user_id):
+            return None
+        step = await next_step(self._tasks, player.user_id)
+        return step.instruction, step.reply.rows

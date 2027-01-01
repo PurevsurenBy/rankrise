@@ -15,6 +15,7 @@ from rankrise.chat.api import (
     BuildInfo,
     Commands,
     DeleteMenu,
+    EquipmentMenu,
     InviteMenu,
     MainMenu,
     PenaltyMenu,
@@ -128,15 +129,16 @@ async def run_bot(settings: Settings) -> None:
         quest_log = build_quest_log(session_factory, scores)
         penalties = build_penalty_quests(session_factory, scores)
         quest = QuestMenu(player_settings, tasks, quest_log, scores, penalties, clock)
-        main_menu = MainMenu(player_settings, quest_log, scores, penalties, build, clock)
+        main_menu = MainMenu(player_settings, tasks, quest_log, scores, penalties, build, clock)
         settings_menu = SettingsMenu(player_settings, tasks, create_invite.allowed, clock)
         commands = Commands(
-            start=StartCommand(register, quest, main_menu, build),
+            start=StartCommand(register, tasks, main_menu, build),
             main=main_menu,
             settings=settings_menu,
             invite=InviteMenu(create_invite),
             delete=DeleteMenu(delete_player),
-            timezone=TimezoneMenu(player_settings, quest, settings_menu, clock),
+            timezone=TimezoneMenu(player_settings, tasks, settings_menu, clock),
+            equipment=EquipmentMenu(player_settings, tasks, settings_menu),
             quest=quest,
             penalty=PenaltyMenu(player_settings, penalties, scores, clock),
             status=StatusMenu(player_settings, scores, clock),

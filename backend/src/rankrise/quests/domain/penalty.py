@@ -37,13 +37,16 @@ class ClosedDays:
         return self.missed_in_a_row >= AWAY_AFTER
 
 
-def pick_penalty(assigned: Collection[Task], excluded: Collection[Task]) -> Penalty:
+def pick_penalty(assigned: Collection[Task], ruled_out: Collection[Task]) -> Penalty:
     """The easiest of the player's tasks, or of all they can do if none of theirs fits.
 
     One that is not theirs keeps its lowest target: they may not be used to it.
     """
-    fitting = [task for task in assigned if task.penalty is not None] or [
-        task for task in ACTIVE_TASKS if task.penalty is not None and task not in excluded
-    ]
+    forbidden = {task.key for task in ruled_out}
+
+    def fits(task: Task) -> bool:
+        return task.penalty is not None and task.key not in forbidden
+
+    fitting = list(filter(fits, assigned)) or list(filter(fits, ACTIVE_TASKS))
     easiest = min(fitting, key=lambda task: task.penalty or 0)
     return Penalty(easiest.key, easiest.target)

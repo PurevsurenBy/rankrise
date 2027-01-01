@@ -23,6 +23,9 @@ TASKS = {task.key: task for task in CATALOG}
         ("stretching", [10, 10, 15, 15, 15, 20]),
         ("study", [20, 25, 25, 30, 30, 35]),
         ("breathing", [5, 6, 7, 7, 8, 9]),
+        ("kettlebell_swings", [30, 35, 40, 45, 50, 55]),
+        ("pull_ups", [5, 6, 7, 7, 8, 9]),
+        ("dead_hang", [20, 25, 25, 30, 30, 35]),
     ],
 )
 def test_targets_grow_with_the_rank(key: str, targets: list[int]) -> None:

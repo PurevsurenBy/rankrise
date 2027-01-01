@@ -4,7 +4,8 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message, User
 
 from rankrise.chat.adapters.telegram import replies
-from rankrise.chat.application.quest import LIMIT_PREFIX, LOG_PREFIX, QuestMenu
+from rankrise.chat.application.quest import LOG_PREFIX, QuestMenu
+from rankrise.chat.application.setup import LIMIT_PREFIX
 from rankrise.identity.api import PlatformAccount, Provider
 
 

@@ -1,7 +1,7 @@
 """The tasks a Daily Quest can be made of. They are listed in quests/tasks.toml."""
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from importlib import resources
@@ -19,6 +19,15 @@ class Stat(StrEnum):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Equipment:
+    """Something a player may have at home, which some tasks need."""
+
+    key: str
+    id: int
+    name: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Task:
     """tasks.toml explains each field."""
 
@@ -31,6 +40,7 @@ class Task:
     step: int = 1
     ceiling: int | None = None
     physical: bool = False
+    equipment: str | None = None  # its key
     penalty: int | None = None
     retired: bool = False
 
@@ -47,7 +57,8 @@ class Task:
         return replace(self, target=target if self.ceiling is None else min(target, self.ceiling))
 
 
-_FIELD_TYPES = {
+_EQUIPMENT_FIELDS = {"id": int, "name": str}
+_TASK_FIELDS = {
     "id": int,
     "name": str,
     "stat": str,
@@ -56,19 +67,31 @@ _FIELD_TYPES = {
     "step": int,
     "ceiling": int,
     "physical": bool,
+    "equipment": str,
     "penalty": int,
     "retired": bool,
 }
 
 
-def _parse_task(key: str, fields: Mapping[str, Any]) -> Task:
+def _check(fields: Mapping[str, Any], types: Mapping[str, type], required: set[str]) -> None:
     for name, value in fields.items():
-        if name not in _FIELD_TYPES:
+        if name not in types:
             raise ValueError(f"unknown field {name}")
-        if type(value) is not _FIELD_TYPES[name]:
-            raise ValueError(f"{name} must be of type {_FIELD_TYPES[name].__name__}")
-    if missing := {"id", "name", "stat", "target"} - fields.keys():
+        if type(value) is not types[name]:
+            raise ValueError(f"{name} must be of type {types[name].__name__}")
+    if missing := required - fields.keys():
         raise ValueError(f"missing {', '.join(sorted(missing))}")
+
+
+def _parse_equipment(key: str, fields: Mapping[str, Any]) -> Equipment:
+    _check(fields, _EQUIPMENT_FIELDS, {"id", "name"})
+    if fields["id"] < 0:
+        raise ValueError("id must be at least 0")
+    return Equipment(key=key, **fields)
+
+
+def _parse_task(key: str, fields: Mapping[str, Any]) -> Task:
+    _check(fields, _TASK_FIELDS, {"id", "name", "stat", "target"})
     task = Task(key=key, **{**fields, "stat": Stat(fields["stat"])})
     if task.id < 0 or task.step < 1:
         raise ValueError("id must be at least 0, and step at least 1")
@@ -79,21 +102,34 @@ def _parse_task(key: str, fields: Mapping[str, Any]) -> Task:
     return task
 
 
-def parse_catalog(text: str) -> tuple[Task, ...]:
-    """Read tasks from TOML. Raises ValueError if anything in it is wrong."""
-    tasks = []
-    for key, fields in tomllib.loads(text).items():
+def _parse_all[T: (Equipment, Task)](
+    kind: str, tables: Mapping[str, Mapping[str, Any]], parse: Callable[[str, Mapping[str, Any]], T]
+) -> tuple[T, ...]:
+    parsed = []
+    for key, fields in tables.items():
         try:
-            tasks.append(_parse_task(key, fields))
+            parsed.append(parse(key, fields))
         except ValueError as error:
-            raise ValueError(f"task {key}: {error}") from error
-    if len({task.id for task in tasks}) < len(tasks):
-        raise ValueError("two tasks have the same id")
-    return tuple(tasks)
+            raise ValueError(f"{kind} {key}: {error}") from error
+    if len({item.id for item in parsed}) < len(parsed):
+        raise ValueError(f"{kind}: the same id is used twice")
+    return tuple(parsed)
+
+
+def parse_catalog(text: str) -> tuple[tuple[Task, ...], tuple[Equipment, ...]]:
+    """Read tasks and equipment from TOML. Raises ValueError if anything in it is wrong."""
+    tables = tomllib.loads(text)
+    equipment = _parse_all("equipment", tables.pop("equipment", {}), _parse_equipment)
+    tasks = _parse_all("task", tables, _parse_task)
+    known = {item.key for item in equipment}
+    for task in tasks:
+        if task.equipment is not None and task.equipment not in known:
+            raise ValueError(f"task {task.key}: unknown equipment {task.equipment}")
+    return tasks, equipment
 
 
 # Every task there ever was, because old records refer to them.
-CATALOG = parse_catalog(
+CATALOG, EQUIPMENT = parse_catalog(
     resources.files("rankrise.quests").joinpath("tasks.toml").read_text(encoding="utf-8")
 )
 # Those the System still gives out.
