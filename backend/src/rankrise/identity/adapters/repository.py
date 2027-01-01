@@ -84,15 +84,15 @@ class SqlPlayerRepository:
     ) -> Player | None:
         try:
             async with self._session_factory() as session, session.begin():
-                # The row lock makes a second user of the same code wait, then match nothing.
+                # The row lock makes others with the same code wait, and then count again.
                 invite_id = await session.scalar(
                     update(InviteRow)
                     .where(
                         InviteRow.code == code,
-                        InviteRow.used_at.is_(None),
+                        InviteRow.players < InviteRow.max_players,
                         InviteRow.expires_at > now,
                     )
-                    .values(used_at=now)
+                    .values(players=InviteRow.players + 1)
                     .returning(InviteRow.id)
                 )
                 if invite_id is not None:
@@ -101,7 +101,7 @@ class SqlPlayerRepository:
                     await session.flush()
                     return _to_player(user)
         except IntegrityError:
-            pass  # already registered; the rollback leaves the invite unused
+            pass  # already registered; the rollback gives the place on the invite back
         # Either the code is no good, or a concurrent /start registered this account first.
         return await self.find_by_account(account)
 
@@ -126,4 +126,17 @@ class SqlInviteRepository:
 
     async def add(self, invite: Invite, now: datetime) -> None:
         async with self._session_factory() as session, session.begin():
-            session.add(InviteRow(code=invite.code, created_at=now, expires_at=invite.expires_at))
+            if invite.max_players > 1:
+                await session.execute(
+                    update(InviteRow)
+                    .where(InviteRow.max_players > 1, InviteRow.expires_at > now)
+                    .values(expires_at=now)
+                )
+            session.add(
+                InviteRow(
+                    code=invite.code,
+                    created_at=now,
+                    expires_at=invite.expires_at,
+                    max_players=invite.max_players,
+                )
+            )

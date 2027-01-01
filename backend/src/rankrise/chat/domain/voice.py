@@ -125,20 +125,25 @@ def settings(
     )
 
 
-def invite_offer(lifetime: timedelta) -> str:
+def invite_offer(lifetime: timedelta, group_players: int, group_lifetime: timedelta) -> str:
     return "\n".join(
         [
             _header("INVITE"),
-            f"Each link registers one player and expires after {_bold(f'{lifetime.days} days')}.",
+            f"A personal link registers {_bold('one player')} "
+            f"and expires after {lifetime.days} days.",
+            f"A group link registers the {_bold(f'first {group_players} players')} "
+            f"and expires after {group_lifetime.days} days.",
+            "<i>A new group link closes the one before.</i>",
         ]
     )
 
 
-def invite_issued(link: str, expires_at: datetime) -> str:
+def invite_issued(link: str, expires_at: datetime, max_players: int) -> str:
+    valid_for = "one player" if max_players == 1 else f"the first {max_players} players"
     return "\n".join(
         [
             _header("INVITE"),
-            "Invite issued. Valid for one player.",
+            f"Invite issued. Valid for {valid_for}.",
             f"Expires {_bold(f'{expires_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC')}.",
             escape(link),
             "<i>Copy the link before you go back. It is shown only once.</i>",
@@ -150,7 +155,7 @@ def invite_rejected() -> str:
     return "\n".join(
         [
             HEADER,
-            "Invite not accepted: unknown, already used or expired.",
+            "Invite not accepted: unknown, expired or already used up.",
             "Request a new one from the person who invited you.",
         ]
     )

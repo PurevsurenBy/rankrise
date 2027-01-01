@@ -26,10 +26,11 @@ class Player:
 
 @dataclass(frozen=True, slots=True)
 class Invite:
-    """A single-use code that lets one new player register before it expires."""
+    """A code that lets new players register, until it is used up or expires."""
 
     code: str
     expires_at: datetime
+    max_players: int = 1
 
 
 @dataclass(frozen=True, slots=True)

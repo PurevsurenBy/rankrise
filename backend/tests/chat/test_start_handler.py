@@ -100,11 +100,12 @@ class FakeCreateInvite:
     def allowed(self, account: PlatformAccount) -> bool:
         return account == ADMIN
 
-    async def __call__(self, account: PlatformAccount) -> Invite | None:
+    async def __call__(self, account: PlatformAccount, *, group: bool = False) -> Invite | None:
         if not self.allowed(account):
             return None
         self.created += 1
-        return Invite("abc_-123", datetime(2026, 12, 31, 9, 30, tzinfo=UTC))
+        expires_at = datetime(2026, 12, 31, 9, 30, tzinfo=UTC)
+        return Invite("group_-456", expires_at, 30) if group else Invite("abc_-123", expires_at)
 
 
 class FakeSettings:
@@ -452,13 +453,22 @@ async def test_admin_gets_an_invite_link(bot: Bot, session: RecordingSession) ->
     invites = FakeCreateInvite()
     dispatcher = make_dispatcher(FakeRegister(), invites=invites)
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/invite"))
-    assert "expires after 7 days." in sent_texts(session)[-1][1]
+    offer = sent_texts(session)[-1][1]
+    assert "A personal link registers one player and expires after 7 days." in offer
+    assert "A group link registers the first 30 players and expires after 90 days." in offer
     assert invites.created == 0  # looking creates nothing
 
-    text = (await tap(dispatcher, bot, session, "Issue link")).text or ""
+    text = (await tap(dispatcher, bot, session, "Personal link")).text or ""
     assert invites.created == 1
+    assert "Valid for one player." in text
     assert "https://t.me/rankrise_dev_bot?start=abc_-123" in text
     assert "Expires 2026-12-31 09:30 UTC." in text
+
+    await tap(dispatcher, bot, session, "« Back")
+    text = (await tap(dispatcher, bot, session, "Group link")).text or ""
+    assert invites.created == 2
+    assert "Valid for the first 30 players." in text
+    assert "https://t.me/rankrise_dev_bot?start=group_-456" in text
 
 
 async def test_invite_is_silent_for_others_and_in_groups(
@@ -469,7 +479,7 @@ async def test_invite_is_silent_for_others_and_in_groups(
     await dispatcher.feed_update(bot, text_update(STRANGER_ID, "Eve", "/invite"))
     await dispatcher.feed_update(bot, text_update(ADMIN_ID, "Purev", "/invite", "group"))
     # An old message in a group may still have buttons; they stop loading and do nothing.
-    for action in ("invite:open", "invite:issue"):
+    for action in ("invite:open", "invite:issue", "invite:group"):
         await dispatcher.feed_update(bot, button_update(STRANGER_ID, action))
         await dispatcher.feed_update(bot, button_update(ADMIN_ID, action, chat_type="group"))
     assert {type(m) for m in session.requests} == {AnswerCallbackQuery}
@@ -971,7 +981,7 @@ async def test_every_screen_leads_back_to_its_parent(bot: Bot, session: Recordin
             "Equipment": {},
             "Limits": {},
             "Timezone": {"Europe": {}},
-            "Invite": {"Issue link": {}},
+            "Invite": {"Personal link": {}, "Group link": {}},
             "Delete data": {},
         },
     }

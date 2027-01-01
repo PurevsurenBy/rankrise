@@ -98,15 +98,20 @@ async def test_stranger_registers_with_a_good_code_only() -> None:
     assert (await register(STRANGER, "Eve")).outcome is RegistrationOutcome.RETURNING
 
 
-async def test_only_admins_create_invites_and_they_last_a_week() -> None:
+async def test_only_admins_create_invites() -> None:
     invites = InMemoryInvites()
     create = CreateInvite(invites, AccessPolicy(frozenset({ADMIN})), FakeClock(NOW))
 
     assert await create(STRANGER) is None
+    assert await create(STRANGER, group=True) is None
     first, second = await create(ADMIN), await create(ADMIN)
 
     assert first is not None
     assert second is not None
-    assert invites.added == [first, second]
     assert first.code != second.code
-    assert first.expires_at == NOW + timedelta(days=7)
+    assert (first.expires_at, first.max_players) == (NOW + timedelta(days=7), 1)
+
+    group = await create(ADMIN, group=True)
+    assert group is not None
+    assert (group.expires_at, group.max_players) == (NOW + timedelta(days=90), 30)
+    assert invites.added == [first, second, group]

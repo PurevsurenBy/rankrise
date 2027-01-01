@@ -34,7 +34,8 @@ class InviteRow(Base):
     code: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    max_players: Mapped[int]
+    players: Mapped[int] = mapped_column(default=0)  # how many registered with it
 
 
 class TombstoneRow(Base):

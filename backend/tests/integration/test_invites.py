@@ -45,15 +45,15 @@ def register(engine: AsyncEngine, clock: FakeClock) -> RegisterPlayer:
     )
 
 
-async def new_code(create_invite: CreateInvite) -> str:
-    invite = await create_invite(ADMIN)
+async def new_code(create_invite: CreateInvite, *, group: bool = False) -> str:
+    invite = await create_invite(ADMIN, group=group)
     assert invite is not None
     return invite.code
 
 
-async def used_at(engine: AsyncEngine, code: str) -> datetime | None:
+async def players(engine: AsyncEngine, code: str) -> int | None:
     async with engine.connect() as connection:
-        return await connection.scalar(select(InviteRow.used_at).where(InviteRow.code == code))
+        return await connection.scalar(select(InviteRow.players).where(InviteRow.code == code))
 
 
 async def test_a_code_works_once(
@@ -61,7 +61,7 @@ async def test_a_code_works_once(
 ) -> None:
     code = await new_code(create_invite)
     assert (await register(account(990010), "A", code)).outcome is RegistrationOutcome.REGISTERED
-    assert await used_at(engine, code) == NOW
+    assert await players(engine, code) == 1
     assert (
         await register(account(990011), "B", code)
     ).outcome is RegistrationOutcome.INVALID_INVITE
@@ -96,4 +96,36 @@ async def test_one_person_racing_keeps_one_player_and_one_used_code(
     )
     assert len({r.player for r in results}) == 1
     assert results[0].player is not None
-    assert [await used_at(engine, code) is not None for code in codes].count(True) == 1
+    assert sorted([await players(engine, code) or 0 for code in codes]) == [0, 1]
+
+
+async def test_a_group_code_admits_the_first_thirty(
+    engine: AsyncEngine, create_invite: CreateInvite, register: RegisterPlayer, clock: FakeClock
+) -> None:
+    code = await new_code(create_invite, group=True)
+    first = await register(account(990100), "First", code)
+    assert first.outcome is RegistrationOutcome.REGISTERED
+    # Opening the link again takes no second place.
+    again = await register(account(990100), "First", code)
+    assert again.outcome is RegistrationOutcome.RETURNING
+    assert await players(engine, code) == 1
+
+    clock.advance(timedelta(days=89))
+    rush = await asyncio.gather(*(register(account(990101 + n), "Racer", code) for n in range(35)))
+    assert [result.player is not None for result in rush].count(True) == 29
+    assert await players(engine, code) == 30
+
+
+async def test_a_new_group_code_closes_only_the_one_before(
+    create_invite: CreateInvite, register: RegisterPlayer, clock: FakeClock
+) -> None:
+    personal = await new_code(create_invite)
+    old, new = [await new_code(create_invite, group=True) for _ in range(2)]
+    closed = await register(account(990200), "E", old)
+    assert closed.outcome is RegistrationOutcome.INVALID_INVITE
+    for n, code in enumerate((personal, new)):
+        result = await register(account(990201 + n), "F", code)
+        assert result.outcome is RegistrationOutcome.REGISTERED
+    clock.advance(timedelta(days=90))
+    expired = await register(account(990210), "G", new)
+    assert expired.outcome is RegistrationOutcome.INVALID_INVITE
